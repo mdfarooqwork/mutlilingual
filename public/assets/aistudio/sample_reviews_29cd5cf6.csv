@@ -1,0 +1,201 @@
+review_id,date,product,language,rating,review
+REV-001,2025-10-05,Smartphone X,en,4,The camera quality is excellent and crystal clear but the battery drains very quickly.
+REV-002,2025-10-08,Smartphone X,en,5,Absolutely love the sleek design and gorgeous AMOLED display! Fast charging is a lifesaver.
+REV-003,2025-10-12,Smartphone X,en,2,The phone overheats while gaming and the customer service refused to replace it. Very frustrating!
+REV-004,2025-10-15,Smartphone X,en,3,Sound quality from speakers is decent but the plastic build quality feels cheap for this price.
+REV-005,2025-10-19,Smartphone X,en,1,Terrible experience. The screen started flickering within two days and delivery was delayed by a week.
+REV-006,2025-10-22,Smartphone X,hi,4,कैमरा बहुत शानदार है और तस्वीरें बहुत साफ आती हैं लेकिन बैटरी बैकअप थोड़ा कम है।
+REV-007,2025-10-26,Smartphone X,te,4,కెమెరా క్వాలిటీ అద్భుతంగా ఉంది కానీ బ్యాటరీ చాలా త్వరగా డ్రైన్ అవుతోంది.
+REV-008,2025-10-29,Smartphone X,ta,4,கேமரா தரம் அருமை ஆனால் பேட்டரி மிக வேகமாக குறைகிறது.
+REV-009,2025-11-02,Smartphone X,kn,4,ಕ್ಯಾಮೆರಾ ಗುಣಮಟ್ಟ ಅತ್ಯುತ್ತಮವಾಗಿದೆ ಆದರೆ ಬ್ಯಾಟರಿ ಬೇಗನೆ ಖಾಲಿಯಾಗುತ್ತದೆ.
+REV-010,2025-11-05,Smartphone X,ml,4,ക്യാമറ മികച്ചതാണ് എന്നാൽ ബാറ്ററി വേഗത്തിൽ തീരുന്നു.
+REV-011,2025-11-09,UltraBook Pro,en,5,The processor performance is blazing fast and keyboard ergonomics are top notch.
+REV-012,2025-11-12,UltraBook Pro,en,2,The cooling fan makes annoying loud noise and the trackpad is unresponsive often.
+REV-013,2025-11-16,UltraBook Pro,en,4,Battery life easily lasts 10 hours for office work. Display brightness is superb outdoors.
+REV-014,2025-11-20,UltraBook Pro,hi,2,लैपटॉप का पंखा बहुत आवाज करता है और कस्टमर सपोर्ट ने कोई समाधान नहीं दिया।
+REV-015,2025-11-23,UltraBook Pro,te,5,ఈ లాప్‌టాప్ పనితీరు అద్భుతంగా ఉంది మరియు డిస్ప్లే చాలా స్పష్టంగా ఉంది.
+REV-016,2025-11-27,SmartWatch Elite,en,5,Heart rate monitor is remarkably accurate and the battery easily lasts 5 days!
+REV-017,2025-11-30,SmartWatch Elite,en,2,Step tracking is wildly inaccurate and the rubber strap broke after two weeks.
+REV-018,2025-12-03,SmartWatch Elite,en,4,Water resistance works great during swimming. Software UI needs more watch faces though.
+REV-019,2025-12-07,SmartWatch Elite,hi,5,स्मार्टवॉच की बैटरी लाइफ जबरदस्त है और स्क्रीन ब्राइटनेस भी बहुत अच्छी है।
+REV-020,2025-12-10,SmartWatch Elite,te,2,స్ట్రాప్ క్వాలిటీ చాలా నాసిరకంగా ఉంది మరియు ధర చాలా ఎక్కువ.
+REV-021,2025-12-14,Acoustic Buds 3,en,5,Active noise cancellation is magical on flights and bass is deep and punchy.
+REV-022,2025-12-18,Acoustic Buds 3,en,1,Right earbud stopped working after 3 weeks. Warranty service is non-responsive!
+REV-023,2025-12-21,Acoustic Buds 3,en,3,Sound quality is good but microphone clarity during phone calls is muffled and noisy.
+REV-024,2025-12-25,Acoustic Buds 3,hi,5,आवाज की क्वालिटी बहुत बेहतरीन है और बेस भी बहुत दमदार है।
+REV-025,2025-12-28,Acoustic Buds 3,ta,2,ஒலி தரம் நன்றாக உள்ளது ஆனால் மைக்ரோஃபோன் மிக மோசமாக வேலை செய்கிறது.
+REV-026,2026-01-02,Smartphone X,en,4,Great camera for night photography but the software update introduced lag in UI.
+REV-027,2026-01-05,Smartphone X,en,2,Battery life has worsened drastically after the recent Android update. Drains in 4 hours.
+REV-028,2026-01-09,Smartphone X,en,5,Fast charging charges 0 to 100 in 30 minutes! Display colors are vibrant.
+REV-029,2026-01-13,Smartphone X,hi,1,बैटरी की समस्या बहुत ज्यादा है। फोन आधा दिन भी नहीं चलता। बहुत निराशाजनक!
+REV-030,2026-01-16,Smartphone X,te,1,కొత్త అప్‌డేట్ తర్వాత బ్యాటరీ సమస్య దారుణంగా పెరిగింది. ఫోన్ చాలా వేడెక్కుతోంది.
+REV-031,2026-01-20,Gourmet Bistro,en,5,The food tastes authentic and delicious. Service was fast and welcoming!
+REV-032,2026-01-24,Gourmet Bistro,en,2,The food was cold when served and the waiter was extremely rude. Overpriced.
+REV-033,2026-01-27,Gourmet Bistro,en,4,Ambiance is romantic and cozy but seating space is somewhat cramped.
+REV-034,2026-01-31,Gourmet Bistro,hi,4,खाना बहुत स्वादिष्ट था लेकिन सर्विस थोड़ी धीमी थी।
+REV-035,2026-02-03,Gourmet Bistro,te,5,ఆహారం చాలా రుచిగా ఉంది మరియు వాతావరణం చాలా ఆహ్లాదకరంగా ఉంది.
+REV-036,2026-02-07,Gourmet Bistro,ta,4,உணவு மிகச் சுவையாக இருந்தது ஆனால் விலை சற்று அதிகம்.
+REV-037,2026-02-10,ShopEasy E-Commerce,en,5,Lightning fast delivery within 24 hours. The packaging was secure and pristine.
+REV-038,2026-02-14,ShopEasy E-Commerce,en,1,Received a broken product and customer support chatbot is completely useless.
+REV-039,2026-02-17,ShopEasy E-Commerce,en,3,Delivery boy was polite but return process took nearly 12 days to credit refund.
+REV-040,2026-02-21,ShopEasy E-Commerce,hi,5,डिलीवरी बहुत समय पर हुई और पैकेजिंग भी बहुत सुरक्षित थी।
+REV-041,2026-02-24,ShopEasy E-Commerce,te,1,వస్తువు డ్యామేజ్ అయ్యి వచ్చింది మరియు రీఫండ్ ఇవ్వడానికి చాలా రోజులు పట్టింది.
+REV-042,2026-02-28,Grand Horizon Hotel,en,5,Room hygiene was impeccable and breakfast buffet had extensive vegetarian options.
+REV-043,2026-03-03,Grand Horizon Hotel,en,2,Air conditioning was leaking water all night and front desk staff ignored our calls.
+REV-044,2026-03-07,Grand Horizon Hotel,en,4,Spectacular ocean view from balcony! Bathroom amenities could be improved though.
+REV-045,2026-03-10,Grand Horizon Hotel,hi,5,कमरे बहुत साफ-सुथरे थे और होटल के कर्मचारियों का व्यवहार बहुत विनम्र था।
+REV-046,2026-03-14,Grand Horizon Hotel,te,4,హోటల్ లొకేషన్ చాలా బాగుంది కానీ పార్కింగ్ సదుపాయం సరిగా లేదు.
+REV-047,2026-03-17,Smartphone X,en,4,Camera portraits are Instagram ready. However, battery standby time needs serious optimization.
+REV-048,2026-03-21,Smartphone X,en,2,The phone keeps restarting on its own. Customer service center asked for 5000 rupees for repair!
+REV-049,2026-03-24,Smartphone X,en,5,Fingerprint scanner is instant and display has smooth 120Hz refresh rate.
+REV-050,2026-03-28,Smartphone X,hi,2,सॉफ्टवेयर में बहुत सारे बग्स हैं और बैटरी की परफॉर्मेंस दिन-ब-दिन खराब हो रही है।
+REV-051,2026-04-01,Smartphone X,te,4,డిస్ప్లే మరియు కెమెరా సూపర్, కానీ ఛార్జింగ్ అవ్వడానికి ఎక్కువ సమయం పడుతుంది.
+REV-052,2026-04-05,Smartphone X,ta,1,பேட்டரி அரை நாள் கூட நீடிக்கவில்லை. மிகவும் ஏமாற்றமளிக்கும் சாதனம்.
+REV-053,2026-04-08,Smartphone X,kn,2,ಬ್ಯಾಟರಿ ಬಾಳಿಕೆ ತುಂಬಾ ಕೆಟ್ಟದಾಗಿದೆ ಮತ್ತು ಚಾರ್ಜರ್ ಬಾಕ್ಸ್‌ನಲ್ಲಿ ನೀಡಿಲ್ಲ.
+REV-054,2026-04-12,Smartphone X,ml,5,ക്യാമറയും ഡിസ്‌പ്ലേയും അത്യുഗ്രൻ ആണ്, ഈ വിലയ്ക്ക് നല്ല ഫോൺ.
+REV-055,2026-04-15,UltraBook Pro,en,4,Lightweight chassis makes traveling effortless. Speakers lack deep bass.
+REV-056,2026-04-19,UltraBook Pro,en,1,Motherboard failed in 4 months. Customer service is unhelpful and rude.
+REV-057,2026-04-22,UltraBook Pro,en,5,The OLED screen is breathtaking for photo editing. Keyboard typing feel is crisp.
+REV-058,2026-04-26,UltraBook Pro,hi,4,स्क्रीन का रंग बहुत जीवंत है और लैपटॉप का वजन बहुत हल्का है।
+REV-059,2026-04-29,UltraBook Pro,te,2,కీబోర్డ్ బ్యాక్‌లైట్ పని చేయడం ఆగిపోయింది మరియు ల్యాప్‌టాప్ చాలా వేడెక్కుతోంది.
+REV-060,2026-05-03,SmartWatch Elite,en,5,Sleep tracking insights are accurate and battery charging is rapid.
+REV-061,2026-05-06,SmartWatch Elite,en,2,Touchscreen freezes during workouts and companion mobile app crashes constantly.
+REV-062,2026-05-10,SmartWatch Elite,hi,4,डिजाइन बहुत प्रीमियम लगता है लेकिन मोबाइल ऐप में कुछ खामियां हैं।
+REV-063,2026-05-13,SmartWatch Elite,te,4,బ్యాటరీ సమయం బాగుంది మరియు చూడటానికి చాలా ఆకర్షణీయంగా ఉంది.
+REV-064,2026-05-17,Acoustic Buds 3,en,5,Noise cancellation blocks city traffic noise completely. Crisp treble!
+REV-065,2026-05-20,Acoustic Buds 3,en,2,Bluetooth connection drops intermittently while walking outdoors.
+REV-066,2026-05-24,Acoustic Buds 3,hi,2,ब्लूटूथ कनेक्शन बार-बार कट जाता है। कॉलिंग के लिए बिल्कुल बेकार।
+REV-067,2026-05-27,Acoustic Buds 3,te,5,సౌండ్ క్వాలిటీ అదిరిపోయింది, బేస్ లవర్స్ కి మంచి ఎంపిక.
+REV-068,2026-05-31,Gourmet Bistro,en,5,Crispy wood-fired pizza and polite attentive staff. Will visit again!
+REV-069,2026-06-03,Gourmet Bistro,en,1,Found a hair in our soup and the manager refused to apologize. Disgusting hygiene!
+REV-070,2026-06-07,Gourmet Bistro,hi,1,खाने में बाल मिला और वेटर का रवैया बहुत खराब था। बहुत घटिया अनुभव।
+REV-071,2026-06-10,ShopEasy E-Commerce,en,5,Superb summer sale discounts and delivery arrived two days early.
+REV-072,2026-06-14,ShopEasy E-Commerce,en,2,Delivered wrong color and returning the item required 5 follow-up phone calls.
+REV-073,2026-06-17,ShopEasy E-Commerce,hi,4,डिलीवरी बहुत तेज थी और सामान की क्वालिटी भी अच्छी है।
+REV-074,2026-06-21,ShopEasy E-Commerce,te,5,ఆఫర్లు చాలా బాగున్నాయి మరియు సరైన సమయానికి డెలివరీ చేశారు.
+REV-075,2026-06-24,Grand Horizon Hotel,en,5,Swimming pool is sparkling clean and breakfast spread had freshly baked pastries.
+REV-076,2026-06-28,Grand Horizon Hotel,en,1,Rooms smelled of damp mold and bedsheets had yellow stains. Terrible hygiene.
+REV-077,2026-07-01,Grand Horizon Hotel,hi,2,कमरे में सीलन की बदबू आ रही थी और बाथरूम भी गंदा था।
+REV-078,2026-07-05,Smartphone X,en,5,Camera optics produce studio-like portraits. Haptic feedback is tactile and tight.
+REV-079,2026-07-08,Smartphone X,en,2,Battery drains 30 percent overnight on idle. Software update destroyed power efficiency.
+REV-080,2026-07-12,Smartphone X,hi,2,रात भर में बिना इस्तेमाल किए ही बैटरी 25 प्रतिशत गिर जाती है।
+REV-081,2026-07-15,Smartphone X,te,2,రాత్రంతా ఫోన్ ఉపయోగించకపోయినా బ్యాటరీ వేగంగా తగ్గిపోతోంది.
+REV-082,2026-07-19,Smartphone X,en,4,Display is bright even under scorching sun, but speaker volume is mediocre.
+REV-083,2026-07-22,Smartphone X,en,1,Customer support center in my city closed down. No spare parts available for screen repair.
+REV-084,2026-07-26,UltraBook Pro,en,5,Fast SSD transfer speeds and aluminum unibody build feels like a luxury device.
+REV-085,2026-07-29,UltraBook Pro,en,2,Webcam is grainy in low light and heating near hinges makes it difficult to lap.
+REV-086,2026-08-02,SmartWatch Elite,en,5,GPS locks within 5 seconds for outdoor runs. Very reliable fitness companion.
+REV-087,2026-08-05,SmartWatch Elite,en,2,Pedometer counts arm gestures as steps. Calorie estimation is completely wrong.
+REV-088,2026-08-09,Acoustic Buds 3,en,5,Earbuds fit comfortably for long gym sessions. Touch controls are responsive.
+REV-089,2026-08-12,Acoustic Buds 3,en,1,Static buzzing noise in left earbud whenever noise cancellation is turned on.
+REV-090,2026-08-16,Gourmet Bistro,en,5,Dessert platter was heavenly and presentation was Michelin-star level!
+REV-091,2026-08-19,Gourmet Bistro,en,2,Music was deafeningly loud and table was sticky. Could barely hold a conversation.
+REV-092,2026-08-23,ShopEasy E-Commerce,en,5,Seamless checkout experience and refund for canceled item was credited instantly.
+REV-093,2026-08-26,ShopEasy E-Commerce,en,1,Package arrived completely crushed and items inside were shattered into pieces.
+REV-094,2026-08-30,Grand Horizon Hotel,en,5,Concierge arranged airport transfer smoothly. Valet parking staff was courteous.
+REV-095,2026-09-02,Grand Horizon Hotel,en,2,Wi-Fi was crawling at 0.5 Mbps and room service took 90 minutes to deliver tea.
+REV-096,2026-09-06,Smartphone X,en,5,Latest software patch fixed heating issues and camera focus is faster now.
+REV-097,2026-09-09,Smartphone X,en,1,Battery backup continues to degrade. I have to carry a power bank everywhere.
+REV-098,2026-09-13,Smartphone X,hi,4,नए अपडेट के बाद कैमरा बेहतर हुआ है लेकिन बैटरी अभी भी कमजोर है।
+REV-099,2026-09-16,Smartphone X,te,4,కొత్త సాఫ్ట్‌వేర్ తర్వాత కెమెరా బాగుంది కానీ బ్యాటరీ సమస్య పూర్తిగా పరిష్కారం కాలేదు.
+REV-100,2026-09-20,Smartphone X,ta,5,புதிய அப்டேட் கேமராவை இன்னும் அழகாக்கியுள்ளது! அருமையான போன்.
+REV-101,2026-09-23,Smartphone X,kn,4,ಕ್ಯಾಮೆರಾ ಕಾರ್ಯಕ್ಷಮತೆ ಸುಧಾರಿಸಿದೆ ಆದರೆ ಬ್ಯಾಟರಿ ಇನ್ನು ಉತ್ತಮವಾಗಿರಬೇಕಿತ್ತು.
+REV-102,2026-09-27,Smartphone X,ml,2,ബാറ്ററി ചാർജ് നിൽക്കുന്നില്ല, ദിവസത്തിൽ രണ്ട് തവണ ചാർജ് ചെയ്യേണ്ടി വരുന്നു.
+REV-103,2026-09-30,UltraBook Pro,en,5,Exceptional battery life on Linux and Windows alike. Keyboard key travel is delightful.
+REV-104,2026-10-02,Acoustic Buds 3,en,4,Soundstage is wide and clear. Case hinge feels a bit loose though.
+REV-105,2026-10-05,ShopEasy E-Commerce,en,5,Prompt delivery and festive packaging made unboxing a pure joy!
+REV-106,2025-10-10,Smartphone X,en,5,The camera sensor captures vivid colors even in dim evening light.
+REV-107,2025-10-18,Smartphone X,en,2,Battery discharges at 15 percent per hour during standard video streaming.
+REV-108,2025-10-25,Smartphone X,en,4,Display is bright and responsive but the phone gets warm during long navigation trips.
+REV-109,2025-11-04,Smartphone X,en,3,Average build quality for a flagship price, but camera software is definitely commendable.
+REV-110,2025-11-14,Smartphone X,en,1,The battery died completely in two months. Customer support refused warranty claim.
+REV-111,2025-11-22,Smartphone X,hi,5,कैमरे की क्वालिटी से बहुत खुश हूँ। रंग बहुत असली लगते हैं।
+REV-112,2025-12-01,Smartphone X,hi,2,बैटरी बहुत गर्म हो जाती है जब फोन चार्ज होता है।
+REV-113,2025-12-11,Smartphone X,te,5,ఈ ఫోన్ డిస్ప్లే మరియు కెమెరా నాణ్యత చాలా అద్భుతం.
+REV-114,2025-12-22,Smartphone X,te,2,బ్యాటరీ బ్యాకప్ అస్సలు బాలేదు. ఛార్జింగ్ చాలా సమయం తీసుకుంటోంది.
+REV-115,2026-01-08,Smartphone X,ta,4,கேமரா புகைப்படங்கள் அருமை, ஆனால் பேட்டரி சீக்கிரம் காலியாகிறது.
+REV-116,2026-01-18,Smartphone X,kn,5,ಡಿಸ್ಪ್ಲೇ ಮತ್ತು ವಿನ್ಯಾಸ ಅದ್ಭುತವಾಗಿದೆ. ಉತ್ತಮ ಕ್ಯಾಮೆರಾ.
+REV-117,2026-02-05,Smartphone X,ml,1,ബാറ്ററി ചാർജിംഗ് വളരെ സാവധാനത്തിലാണ്, ഒട്ടും തൃപ്തികരമല്ല.
+REV-118,2026-02-19,UltraBook Pro,en,5,The display color gamut is 100 percent DCI-P3. Keyboard feels clicky and responsive.
+REV-119,2026-03-02,UltraBook Pro,en,2,Customer service took 3 weeks just to respond to my battery diagnostic ticket.
+REV-120,2026-03-18,UltraBook Pro,en,4,Performance is flawless for software development, though fan noise ramps up under heavy compilation.
+REV-121,2026-04-06,SmartWatch Elite,en,5,Battery lasts a full work week on one charge. Step tracking is dependable.
+REV-122,2026-04-20,SmartWatch Elite,en,1,Display screen cracked on a gentle bump. Build quality is fragile and cheap.
+REV-123,2026-05-08,Acoustic Buds 3,en,5,Sound is crisp, highs are sparkling, and active noise cancellation is top notch.
+REV-124,2026-05-22,Acoustic Buds 3,en,2,Microphone picks up all ambient street noise during calls. People cannot hear me.
+REV-125,2026-06-08,Gourmet Bistro,en,5,Service was courteous, food was piping hot and flavor profile was balanced.
+REV-126,2026-06-25,Gourmet Bistro,en,2,The waiter was inattentive and table hygiene was unsatisfactory.
+REV-127,2026-07-10,ShopEasy E-Commerce,en,5,Fast delivery and easy return policy. Very happy with the overall shopping experience.
+REV-128,2026-07-25,ShopEasy E-Commerce,en,1,Delivery was 10 days late and customer support kept giving automated scripted replies.
+REV-129,2026-08-14,Grand Horizon Hotel,en,5,Room service was prompt, cleanliness was spotless and bed comfort was luxurious.
+REV-130,2026-08-28,Grand Horizon Hotel,en,2,Air conditioning unit was rattling all night and bathroom had poor water pressure.
+REV-131,2026-09-08,Smartphone X,en,5,Camera dynamic range is remarkable in bright daylight.
+REV-132,2026-09-22,Smartphone X,en,2,Battery drain bug still exists even after the September patch. Very disappointed.
+REV-133,2026-10-01,Smartphone X,en,4,Display is bright and smooth, performance is fast, but battery needs optimization.
+REV-134,2026-10-04,Smartphone X,hi,5,कैमरे का फोटो रिज़ॉल्यूशन बहुत प्रभावशाली है। बहुत सुंदर फोटो।
+REV-135,2026-10-05,Smartphone X,te,2,కస్టమర్ సర్వీస్ కేంద్రంలో సరైన స్పందన లేదు. బ్యాటరీ మార్చడానికి నిరాకరించారు.
+REV-136,2025-10-14,Smartphone X,en,5,The camera produces stunning bokeh portraits and macro photos are razor sharp.
+REV-137,2025-10-28,Smartphone X,en,2,The charger gets scorching hot within 10 minutes of plugging in. Dangerous!
+REV-138,2025-11-18,UltraBook Pro,en,5,Display resolution is razor sharp for coding. Battery easily lasts 9 hours of continuous work.
+REV-139,2025-12-05,Acoustic Buds 3,en,4,Sound quality is rich and immersive, although noise cancellation struggles in windy weather.
+REV-140,2025-12-19,Acoustic Buds 3,en,1,Left earbud stopped charging after just 3 weeks of light usage. Very poor build quality!
+REV-141,2026-01-14,Gourmet Bistro,en,5,Ambiance is romantic and warm, and the truffle pasta was cooked to absolute perfection.
+REV-142,2026-01-28,Gourmet Bistro,en,2,Service was painfully slow and our pasta arrived stone cold. Unacceptable for this price.
+REV-143,2026-02-12,ShopEasy E-Commerce,en,5,Fast shipping and seamless payment options. Delivery packaging was durable.
+REV-144,2026-02-25,ShopEasy E-Commerce,en,1,The package was torn open and items were missing. Customer support has not refunded my money.
+REV-145,2026-03-12,Grand Horizon Hotel,en,5,The housekeeping team maintained impeccable room hygiene throughout our entire 4-day stay.
+REV-146,2026-03-26,Grand Horizon Hotel,en,2,The room air conditioning was leaking moisture onto the carpet and smelled damp.
+REV-147,2026-04-14,Smartphone X,hi,5,इस फोन का कैमरा बहुत लाजवाब है। रात में भी तस्वीरें बहुत साफ आती हैं।
+REV-148,2026-04-28,Smartphone X,hi,1,बैटरी की समस्या इतनी गंभीर है कि दिन में तीन बार चार्ज करना पड़ता है। बिल्कुल मत खरीदना।
+REV-149,2026-05-12,Smartphone X,te,5,ఈ ఫోన్ డిస్ప్లే రంగులు మరియు బ్రైట్‌నెస్ చాలా బాగున్నాయి. వీడియోలు చూడటానికి అద్భుతం.
+REV-150,2026-05-26,Smartphone X,te,1,బ్యాటరీ బ్యాకప్ చాలా దారుణం. కొత్త అప్‌డేట్ వల్ల సమస్య మరింత పెరిగింది.
+REV-151,2026-06-12,Smartphone X,ta,5,டிஸ்பிளே பிரகாசமாகவும் தெளிவாகவும் உள்ளது. இந்த விலைக்கு நல்ல தேர்வு.
+REV-152,2026-06-26,Smartphone X,kn,1,ಗ್ರಾಹಕ ಸೇವೆ ತುಂಬಾ ಕಳಪೆಯಾಗಿದೆ. ನನ್ನ ವಾರಂಟಿ ಮನವಿಯನ್ನು ತಿರಸ್ಕರಿಸಿದರು.
+REV-153,2026-07-14,Smartphone X,ml,4,ക്യാമറ നല്ലതാണ് എന്നാൽ ഫോൺ പെട്ടെന്ന് ചൂടാകുന്നു.
+REV-154,2026-07-28,SmartWatch Elite,en,5,Heart rate tracking correlates closely with my medical ECG monitor. Battery life is fantastic.
+REV-155,2026-08-11,SmartWatch Elite,en,2,The silicone band gives me skin rash and screen visibility under direct sunlight is washed out.
+REV-156,2026-08-25,UltraBook Pro,en,5,The keyboard tactile travel is heaven for programmers. Lightweight design fits in any backpack.
+REV-157,2026-09-10,UltraBook Pro,en,1,The screen hinge broke on its own and customer service refused to cover physical repair.
+REV-158,2026-09-24,Acoustic Buds 3,en,5,Audio fidelity is audiophile tier. Bass notes are punchy without overpowering vocals.
+REV-159,2026-10-02,Acoustic Buds 3,en,2,Microphone voice clarity in outdoor wind is terrible. Callers complain of deafening wind noise.
+REV-160,2026-10-05,ShopEasy E-Commerce,en,5,Customer support agent resolved my refund ticket within 15 minutes. Excellent service!
+REV-161,2025-10-20,Smartphone X,en,5,Camera stabilization makes 4K video recording butter smooth.
+REV-162,2025-11-25,Smartphone X,en,2,Battery percentage drops from 20 percent straight to zero in two minutes. Defective battery!
+REV-163,2025-12-15,Smartphone X,en,4,Display viewing angles are wide and vivid, though the speaker volume could be a notch louder.
+REV-164,2026-01-22,Smartphone X,hi,5,फोटो क्वालिटी बहुत शानदार है। सेल्फी कैमरा भी बहुत अच्छा काम करता है।
+REV-165,2026-02-18,Smartphone X,hi,2,कस्टमर सर्विस सेंटर वाले बहुत असभ्य थे। उन्होंने फोन ठीक करने से मना कर दिया।
+REV-166,2026-03-22,Smartphone X,te,4,కెమెరా ఫోకస్ వేగం చాలా బాగుంది కానీ బ్యాటరీ త్వరగా అయిపోతోంది.
+REV-167,2026-04-18,Smartphone X,ta,2,சார்ஜிங் நேரம் மிக அதிகம். பேட்டரி வெப்பமடைகிறது.
+REV-168,2026-05-18,Smartphone X,kn,5,ಕ್ಯಾಮೆರಾ ಚಿತ್ರಗಳು ತುಂಬಾ ಸ್ಪಷ್ಟವಾಗಿವೆ ಮತ್ತು ಬಣ್ಣಗಳು ನೈಸರ್ಗಿಕವಾಗಿವೆ.
+REV-169,2026-06-18,Smartphone X,ml,5,ഡിസ്പ്ലേ ക്വാളിറ്റി വളരെ മികച്ചതാണ്. സിനിമ കാണാൻ സൂപ്പർ.
+REV-170,2026-07-22,Gourmet Bistro,en,5,The dessert presentation was breathtaking and the chocolate souffle melted in our mouths.
+REV-171,2026-08-01,Gourmet Bistro,en,1,Found insect in salad bowl! The manager blamed the farm supplier instead of apologizing.
+REV-172,2026-08-18,ShopEasy E-Commerce,en,5,Delivered on Sunday afternoon before schedule. Packaging was double-bubble wrapped.
+REV-173,2026-09-01,ShopEasy E-Commerce,en,2,Wrong item sent twice in a row. Return pickup courier never showed up.
+REV-174,2026-09-18,Grand Horizon Hotel,en,5,Front desk manager upgraded our suite complimentary. Outstanding hospitality and clean rooms!
+REV-175,2026-10-03,Grand Horizon Hotel,en,1,Elevator was broken for 3 days and hot water supply in shower was erratic.
+REV-176,2025-10-30,Smartphone X,en,4,Great camera optics and sleek chassis design, but battery longevity requires daily vigilance.
+REV-177,2025-11-10,Smartphone X,en,2,The phone overheats dangerously while recording 1080p videos.
+REV-178,2025-12-28,Smartphone X,en,5,Display refresh rate makes UI interactions fluid. Fast charging refuels battery in 25 mins.
+REV-179,2026-01-10,Smartphone X,en,1,Battery drain worsened significantly in the January software patch. Unusable device.
+REV-180,2026-02-01,Smartphone X,hi,4,डिस्प्ले का टच रिस्पॉन्स बहुत स्मूथ है लेकिन फोन भारी गेमिंग में गर्म होता है।
+REV-181,2026-03-01,Smartphone X,te,5,ఈ బడ్జెట్లో ఇంత మంచి కెమెరా దొరకడం చాలా అరుదు. సూపర్ పిక్స్!
+REV-182,2026-04-01,Smartphone X,ta,4,வடிவமைப்பு அருமையாக உள்ளது மற்றும் கையில் பிடிக்க வசதியாக இருக்கிறது.
+REV-183,2026-05-01,Smartphone X,kn,2,ಬ್ಯಾಟರಿ ಸಾಮರ್ಥ್ಯ ತೀರಾ ಕಡಿಮೆ. ಪ್ರತಿ 6 ಗಂಟೆಗೆ ಚಾರ್ಜ್ ಮಾಡಬೇಕು.
+REV-184,2026-06-01,Smartphone X,ml,4,ശബ്ദ നിലവാരം കൊള്ളാം എന്നാൽ ബാസ് ഇനിയും മെച്ചപ്പെടാനുണ്ട്.
+REV-185,2026-07-01,UltraBook Pro,en,5,Battery life on this machine is an engineering marvel. Easily 11 hours of coding!
+REV-186,2026-07-18,UltraBook Pro,en,2,The keyboard spacebar sticks intermittently and the fan whine is unbearable in quiet libraries.
+REV-187,2026-08-08,SmartWatch Elite,en,5,Waterproof sealing held up through scuba diving at 15 meters. Excellent build quality.
+REV-188,2026-08-22,SmartWatch Elite,en,2,Software sync fails every day on iOS. Bluetooth disconnects continuously.
+REV-189,2026-09-05,Acoustic Buds 3,en,5,Crystal clear highs and deep rumbling sub-bass. Truly exceptional sound quality!
+REV-190,2026-09-15,Acoustic Buds 3,en,2,Latency is terrible when playing action games. Sound lags behind video by half a second.
+REV-191,2026-09-28,Gourmet Bistro,en,5,Attentive service and delectable gourmet sourdough pizzas. Highly recommended!
+REV-192,2026-10-04,Gourmet Bistro,en,2,Overpriced wine list and tiny food portions left us disappointed and hungry.
+REV-193,2025-11-08,ShopEasy E-Commerce,en,5,Order was dispatched within an hour of placement. Unbelievable delivery speed!
+REV-194,2026-02-15,ShopEasy E-Commerce,en,1,Counterfeit cosmetic product received. Seller refused return authorization.
+REV-195,2026-05-15,Grand Horizon Hotel,en,5,Beds are plush and comfortable. Bathroom cleanliness was 5 star standard.
+REV-196,2026-08-15,Grand Horizon Hotel,en,2,Staff refused to allow late checkout even after flight delay. Inflexible customer service.
+REV-197,2026-09-12,Smartphone X,en,5,Camera photo processing is natural without over-sharpening.
+REV-198,2026-09-25,Smartphone X,en,2,Battery health dropped to 81 percent in just 9 months. Battery quality is terrible.
+REV-199,2026-10-01,Smartphone X,hi,5,डिजाइन और डिस्प्ले दोनों अव्वल दर्जे के हैं।
+REV-200,2026-10-06,Smartphone X,te,1,కస్టమర్ సర్వీస్ చాలా చెడ్డగా ఉంది, వారంటీ ఉన్నా డబ్బులు అడుగుతున్నారు.

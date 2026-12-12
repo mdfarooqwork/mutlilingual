@@ -1,0 +1,8 @@
+{
+  "name": "InsightLens - AI Customer Feedback Intelligence",
+  "description": "Aspect-Based Sentiment and Opinion Mining Platform for turning raw customer feedback into actionable business intelligence.",
+  "requestFramePermissions": [],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}
