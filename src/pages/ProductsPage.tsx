@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
-import { api, type FilterParams, type ProductRecord } from '../api.ts';
+import { Download, Printer } from 'lucide-react';
+import { api, type EngineRoutingStats, type FilterParams, type ProductRecord } from '../api.ts';
 import {
   EmptyState,
   ErrorBanner,
@@ -17,6 +18,7 @@ export function ProductsPage({
 }) {
   const [products, setProducts] = useState<ProductRecord[]>([]);
   const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [routing, setRouting] = useState<EngineRoutingStats | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
@@ -28,7 +30,9 @@ export function ProductsPage({
       .then((res) => {
         if (!active) return;
         setProducts(res.products);
-        if (res.products.length > 0 && !selectedId) setSelectedId(res.products[0].id);
+        if (res.products.length > 0) {
+          setSelectedId((prev) => (prev && res.products.some((p) => p.id === prev) ? prev : res.products[0].id));
+        }
       })
       .catch((err) => {
         if (active) setError(err instanceof Error ? err.message : 'Failed to load products');
@@ -40,6 +44,25 @@ export function ProductsPage({
       active = false;
     };
   }, [filters]);
+
+  useEffect(() => {
+    if (!selectedId) {
+      setRouting(null);
+      return;
+    }
+    let active = true;
+    api
+      .getProductDetail(selectedId, filters)
+      .then((d) => {
+        if (active) setRouting(d.engineRouting ?? null);
+      })
+      .catch(() => {
+        if (active) setRouting(null);
+      });
+    return () => {
+      active = false;
+    };
+  }, [selectedId, filters]);
 
   if (loading) return <LoadingPanel />;
   if (error) return <ErrorBanner message={error} />;
@@ -130,6 +153,31 @@ export function ProductsPage({
               <span className="font-mono tabular-nums">{active.negativeCount}</span>
             </div>
           </div>
+
+          {routing && (
+            <div className="pt-3 border-t border-slate-100 dark:border-slate-800 space-y-1.5 text-xs">
+              <div className="font-medium text-slate-500">Engine Routing Breakdown</div>
+              <div className="flex justify-between">
+                <span>Rule-Based ABSA</span>
+                <span className="font-mono tabular-nums">
+                  {routing.ruleBased.pct}% {routing.ruleBased.avgConfidence !== null ? `(conf ${routing.ruleBased.avgConfidence.toFixed(2)})` : ''}
+                </span>
+              </div>
+              <div className="flex justify-between">
+                <span>Transformer</span>
+                <span className="font-mono tabular-nums">
+                  {routing.transformer.pct}% {routing.transformer.avgConfidence !== null ? `(conf ${routing.transformer.avgConfidence.toFixed(2)})` : ''}
+                </span>
+              </div>
+              <div className="flex justify-between">
+                <span>Gemini Fallback</span>
+                <span className="font-mono tabular-nums">
+                  {routing.gemini.pct}% {routing.gemini.avgConfidence !== null ? `(conf ${routing.gemini.avgConfidence.toFixed(2)})` : ''}
+                </span>
+              </div>
+            </div>
+          )}
+
           <div className="pt-3 border-t border-slate-100 dark:border-slate-800 space-y-2">
             <div className="text-xs font-medium text-slate-500">Top Aspects</div>
             {active.topAspects.map((a) => (
@@ -141,12 +189,31 @@ export function ProductsPage({
               </div>
             ))}
           </div>
-          <button
-            onClick={() => onSelectProduct(active.id)}
-            className="w-full mt-2 px-3 py-2 text-xs font-medium rounded-md border border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800"
-          >
-            Filter dashboard to this product
-          </button>
+
+          <div className="space-y-2 pt-2">
+            <button
+              onClick={() => onSelectProduct(active.id)}
+              className="w-full px-3 py-2 text-xs font-medium rounded-md bg-slate-900 text-white dark:bg-slate-100 dark:text-slate-900 hover:opacity-90"
+            >
+              Focus dashboard on this product
+            </button>
+            <div className="grid grid-cols-2 gap-2">
+              <a
+                href={api.productReportUrl(active.id, 'xlsx', filters)}
+                className="inline-flex items-center justify-center gap-1 px-2.5 py-1.5 text-xs font-medium rounded-md border border-slate-300 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800"
+              >
+                <Download className="w-3.5 h-3.5" /> Excel Report
+              </a>
+              <a
+                href={api.productReportUrl(active.id, 'html', filters)}
+                target="_blank"
+                rel="noreferrer"
+                className="inline-flex items-center justify-center gap-1 px-2.5 py-1.5 text-xs font-medium rounded-md border border-slate-300 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800"
+              >
+                <Printer className="w-3.5 h-3.5" /> PDF / Print
+              </a>
+            </div>
+          </div>
         </div>
       </div>
     </div>

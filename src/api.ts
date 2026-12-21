@@ -108,6 +108,14 @@ export interface OverviewResponse {
   emotions: Array<{ emotion: EmotionLabel; count: number; percentage: number }>;
   trends: TrendsResponse;
   topRecommendations: BusinessRecommendation[];
+  engineRouting?: EngineRoutingStats;
+}
+
+export interface EngineRoutingStats {
+  totalReviews: number;
+  ruleBased: { count: number; pct: number; avgConfidence: number | null };
+  transformer: { count: number; pct: number; avgConfidence: number | null };
+  gemini: { count: number; pct: number; avgConfidence: number | null };
 }
 
 export interface AspectAggregate {
@@ -177,7 +185,28 @@ export interface TrendsResponse {
   }>;
 }
 
+export function isRtlReviewText(text?: string | null, langCode?: string | null): boolean {
+  if (langCode) {
+    const base = langCode.toLowerCase().split('-')[0];
+    if (base === 'ar' || base === 'ur' || base === 'he' || base === 'fa') return true;
+  }
+  if (!text) return false;
+  return /[\u0600-\u06FF\u0750-\u077F\u08A0-\u08FF]/.test(text);
+}
+
 export const api = {
+  getLanguages: () =>
+    fetchJson<{
+      languages: Array<{
+        code: string;
+        name: string;
+        nativeName: string;
+        script: string;
+        rtl: boolean;
+        group: 'core' | 'indic' | 'international' | 'code_mixed';
+      }>;
+    }>('/api/languages'),
+
   health: () =>
     fetchJson<{
       status: string;
@@ -248,6 +277,7 @@ export const api = {
       trends: TrendsResponse;
       recommendations: BusinessRecommendation[];
       recentReviews: ReviewRecord[];
+      engineRouting?: EngineRoutingStats;
     }>(`/api/products/${encodeURIComponent(id)}${toQuery(filters as Record<string, string | number | boolean | undefined>)}`),
 
   getReviews: (filters: FilterParams) =>
@@ -491,6 +521,7 @@ export const api = {
         sentiment: string;
         language: string;
         emotion: string;
+        product?: string;
       };
     }>('/api/evaluation/aspect-preview', {
       method: 'POST',
@@ -504,6 +535,10 @@ export const api = {
     mapping: Record<string, string>;
     ablation: { disableLanguageId: boolean; disableFallback: boolean; disableSarcasm: boolean };
     isSynthetic?: boolean;
+    productFilter?: string | null;
+    seed?: number;
+    cvFolds?: number | null;
+    runAllAblations?: boolean;
   }) =>
     fetchJson<Record<string, unknown>>('/api/evaluation/aspect-run', {
       method: 'POST',
@@ -511,15 +546,45 @@ export const api = {
       body: JSON.stringify(payload),
     }),
 
-  runSyntheticEval: (ablation: {
-    disableLanguageId: boolean;
-    disableFallback: boolean;
-    disableSarcasm: boolean;
-  }) =>
+  runSyntheticEval: (
+    ablation: {
+      disableLanguageId: boolean;
+      disableFallback: boolean;
+      disableSarcasm: boolean;
+    },
+    options?: { productFilter?: string | null; seed?: number; cvFolds?: number | null; runAllAblations?: boolean }
+  ) =>
     fetchJson<Record<string, unknown>>('/api/evaluation/run-synthetic', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ ablation }),
+      body: JSON.stringify({ ablation, ...options }),
+    }),
+
+  runAblationMatrix: (payload: {
+    content?: string;
+    mapping?: Record<string, string>;
+    isSynthetic?: boolean;
+    productFilter?: string | null;
+    seed?: number;
+  }) =>
+    fetchJson<{
+      ablationMatrix: Array<{
+        variantKey: string;
+        variantLabel: string;
+        accuracy: number;
+        macroF1: number;
+        weightedF1: number;
+        aspectExtractionF1: number;
+        languageAccuracy: number | null;
+        ece: number;
+        deltaAccuracyVsFull: number;
+        deltaMacroF1VsFull: number;
+      }>;
+      testRows: number;
+    }>('/api/evaluation/run-ablations', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
     }),
 
   getLatestAspectEval: () => fetchJson<Record<string, unknown> | null>('/api/evaluation/latest'),
@@ -584,7 +649,7 @@ export const api = {
   cancelJob: (id: string) =>
     fetchJson<ProcessingJob>(`/api/jobs/${encodeURIComponent(id)}/cancel`, { method: 'POST' }),
 
-  getActions: (datasetId?: string) =>
+  getActions: (datasetId?: string, productId?: string) =>
     fetchJson<{
       actions: Array<
         ActionItem & {
@@ -600,7 +665,7 @@ export const api = {
           };
         }
       >;
-    }>(`/api/actions${toQuery({ datasetId })}`),
+    }>(`/api/actions${toQuery({ datasetId, productId })}`),
 
   createAction: (payload: Partial<ActionItem> & { title: string }) =>
     fetchJson<ActionItem>('/api/actions', {
@@ -621,7 +686,7 @@ export const api = {
       method: 'DELETE',
     }),
 
-  askInsightLens: (question: string, datasetId?: string) =>
+  askInsightLens: (question: string, datasetId?: string, productId?: string) =>
     fetchJson<{
       question: string;
       engine: string;
@@ -659,7 +724,7 @@ export const api = {
     }>('/api/ask', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ question, datasetId }),
+      body: JSON.stringify({ question, datasetId, productId }),
     }),
 
   getDbStatus: () => fetchJson<DbStatus>('/api/db/status'),
@@ -792,4 +857,11 @@ export const api = {
 
   exportUrl: (kind: 'reviews' | 'aspects' | 'report', filters: FilterParams) =>
     `/api/export/${kind}${toQuery(filters as Record<string, string | number | boolean | undefined>)}`,
+
+  productReportUrl: (productId: string, format: 'xlsx' | 'html', filters?: FilterParams) =>
+    `/api/export/product-report${toQuery({
+      ...(filters as Record<string, string | number | boolean | undefined> | undefined),
+      productId,
+      format,
+    })}`,
 };

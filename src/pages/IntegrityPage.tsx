@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { ShieldAlert, Zap } from 'lucide-react';
-import { api, type FilterParams } from '../api.ts';
+import { api, isRtlReviewText, type FilterParams } from '../api.ts';
 import { EmptyState, ErrorBanner, LoadingPanel, MetricTile, PageHeader } from '../components/ui.tsx';
 
 type IntegrityData = Awaited<ReturnType<typeof api.getReviewIntegrity>>;
@@ -251,7 +251,10 @@ export function IntegrityPage({ filters }: { filters: FilterParams }) {
                   </div>
                 </div>
 
-                <p className="text-slate-700 dark:text-slate-300 leading-relaxed">
+                <p
+                  dir={isRtlReviewText(r.originalText) ? 'rtl' : undefined}
+                  className={`text-slate-700 dark:text-slate-300 leading-relaxed ${isRtlReviewText(r.originalText) ? 'text-right' : ''}`}
+                >
                   {r.originalText}
                 </p>
 

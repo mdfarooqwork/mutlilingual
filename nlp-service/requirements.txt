@@ -1,3 +1,4 @@
+# Core API service dependencies
 fastapi>=0.115.0
 uvicorn[standard]>=0.30.0
 pydantic>=2.7.0
@@ -6,8 +7,10 @@ numpy>=1.26.0
 scikit-learn>=1.5.0
 pytest>=8.2.0
 httpx>=0.27.0
-# Optional heavy transformer models for local GPU/CPU inference:
-# transformers>=4.44.0
-# torch>=2.3.0
-# sentencepiece>=0.2.0
-# langdetect>=1.0.9
+
+# Multilingual Transformer inference & optional fine-tuning
+# Install on GPU/high-RAM hosts (e.g. >=4 GB RAM) to enable XLM-RoBERTa / MuRIL / mDeBERTa:
+transformers>=4.45.0
+torch>=2.3.0
+sentencepiece>=0.2.0
+accelerate>=0.34.0

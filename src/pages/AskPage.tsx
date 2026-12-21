@@ -11,7 +11,7 @@ import {
   YAxis,
 } from 'recharts';
 import { Plus, Send, Sparkles } from 'lucide-react';
-import { api, type FilterParams } from '../api.ts';
+import { api, isRtlReviewText, type FilterParams } from '../api.ts';
 import { CreateActionModal, type ActionDraft } from '../components/CreateActionModal.tsx';
 import { CHART_COLORS, ErrorBanner, PageHeader } from '../components/ui.tsx';
 
@@ -26,8 +26,10 @@ const SUGGESTED_QUESTIONS = [
 ];
 
 export function AskPage({
+  filters,
   onOpenReviews,
 }: {
+  filters?: FilterParams;
   onOpenReviews?: (patch: Partial<FilterParams>) => void;
 }) {
   const [question, setQuestion] = useState('');
@@ -44,7 +46,7 @@ export function AskPage({
     setError(null);
     setQuestion('');
     try {
-      const res = await api.askInsightLens(trimmed);
+      const res = await api.askInsightLens(trimmed, filters?.datasetId, filters?.productId);
       setHistory((prev) => [res, ...prev]);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to run query.');
@@ -62,7 +64,11 @@ export function AskPage({
     <div className="space-y-6">
       <PageHeader
         title="Ask InsightLens"
-        subtitle="Tool-grounded analyst powered by Gemini function calling over real database queries — zero invented numbers"
+        subtitle={
+          filters?.productId && filters.productId !== 'all'
+            ? 'Scoped strictly to the selected product — tool-grounded analyst with zero invented numbers'
+            : 'Tool-grounded analyst powered by Gemini function calling over real database queries — zero invented numbers'
+        }
       />
 
       {toast && (
@@ -208,7 +214,12 @@ export function AskPage({
                       key={q.reviewId}
                       className="p-3 rounded bg-slate-50 dark:bg-slate-950 border border-slate-200/70 dark:border-slate-800 text-xs space-y-1"
                     >
-                      <p className="text-slate-700 dark:text-slate-200">“{q.text}”</p>
+                      <p
+                        dir={isRtlReviewText(q.text) ? 'rtl' : undefined}
+                        className={`text-slate-700 dark:text-slate-200 ${isRtlReviewText(q.text) ? 'text-right' : ''}`}
+                      >
+                        “{q.text}”
+                      </p>
                       <div className="flex items-center justify-between text-[10px] text-slate-500">
                         <span>
                           {q.productName} · {q.rating !== null ? `${q.rating}★` : 'No rating'} ·{' '}

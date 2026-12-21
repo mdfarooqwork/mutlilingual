@@ -1,8 +1,10 @@
+import crypto from 'node:crypto';
 import { performance } from 'node:perf_hooks';
 import { GoogleGenAI, ThinkingLevel, Type } from '@google/genai';
 import {
   analyzeReviewText,
   detectLanguage as baseDetectLanguage,
+  mapEmotionToEkman,
   MODEL_VERSION as RULE_MODEL_VERSION,
 } from './nlpEngine.ts';
 import type {
@@ -10,6 +12,7 @@ import type {
   AspectMention,
   AspectSentimentLabel,
   EmotionLabel,
+  EmotionTaxonomyMode,
   EngineTraceEntry,
   LanguageResult,
   NlpEngineMode,
@@ -19,7 +22,7 @@ import type {
   TextAnalysisResult,
 } from './types.ts';
 
-export const PIPELINE_VERSION = 'insightlens-hybrid-pipeline-3.0.0';
+export const PIPELINE_VERSION = 'insightlens-hybrid-pipeline-3.1.0';
 
 export interface NlpAnalyzeOptions {
   rating?: number | null;
@@ -27,6 +30,7 @@ export interface NlpAnalyzeOptions {
   confidenceThreshold?: number;
   fastApiUrl?: string;
   mode?: NlpEngineMode;
+  emotionLabelSet?: EmotionTaxonomyMode;
 }
 
 /**
@@ -63,7 +67,9 @@ const ROMANIZED_TE_MARKERS = new Set([
   'chala', 'bagundi', 'bagundhi', 'baagundi', 'bavundi', 'bavundhi', 'kani', 'kaani',
   'baledu', 'baledhu', 'ledhu', 'ledu', 'parledu', 'parledhu', 'undi', 'undhi',
   'naku', 'naaku', 'champesthundi', 'champestundi', 'vasthundi', 'vastundi',
-  'ekkuva', 'takkuva', 'thakkuva', 'adhirindi', 'keka', 'superga', 'tvaraga', 'bro',
+  'ekkuva', 'takkuva', 'thakkuva', 'adhirindi', 'keka', 'superga', 'tvaraga', 'thvaraga',
+  'cheddaga', 'chedda', 'chetta', 'darunanga', 'nasirakanga', 'vedekkuthondi', 'samasya',
+  'manchidi', 'manchiga', 'bro',
 ]);
 
 const ROMANIZED_HI_MARKERS = new Set([
@@ -71,7 +77,122 @@ const ROMANIZED_HI_MARKERS = new Set([
   'kharab', 'mast', 'bakwas', 'lekin', 'par', 'mera', 'meri', 'yeh', 'ye',
   'bhi', 'kam', 'zyada', 'paisa', 'wasool', 'theek', 'thik', 'kaisa', 'kaise',
   'chalta', 'chalti', 'gaya', 'gayi', 'thi', 'tha', 'boht', 'badiya', 'badhiya',
+  'jaldi', 'khatam', 'ho', 'jati', 'jata', 'garam', 'behtareen', 'shaandar',
 ]);
+
+const ROMANIZED_TA_MARKERS = new Set([
+  'nalla', 'nalladhu', 'nallaruku', 'iruku', 'irukku', 'aana', 'ana', 'romba',
+  'seekiram', 'mudiyudhu', 'mudiyuthu', 'illa', 'illai', 'mosam', 'kodumai',
+  'semma', 'konjam', 'kooda', 'pannuthu', 'pannudhu', 'poguthu', 'pogudhu',
+  'koraigiradhu', 'koraidhu', 'sudaagudhu', 'soodagudhu', 'enaku', 'enakku',
+  'varudhu', 'varuthu', 'seriya', 'sari', 'dhan', 'kedaikala', 'aagudhu', 'aaguthu',
+  'thevai', 'tharama', 'tharam', 'vilai',
+]);
+
+const ROMANIZED_KN_MARKERS = new Set([
+  'tumba', 'thumba', 'chennagide', 'chennagi', 'kettadagide', 'ketta', 'kalape',
+  'kalapeyagide', 'aadare', 'adare', 'begane', 'khaliyagutte', 'ide', 'illa',
+  'adbhuta', 'uttama', 'bisi', 'nanna', 'hechhu', 'kadime', 'ollyedu', 'samasye',
+  'dhvani', 'bele', 'seve', 'agide',
+]);
+
+const ROMANIZED_ML_MARKERS = new Set([
+  'nannayittundu', 'mikachathu', 'mosham', 'valare', 'ennaal', 'ennal',
+  'vegathil', 'theerunnu', 'choodakunnu', 'kittunnilla', 'adipoli', 'pwoli',
+  'kidilan', 'kollam', 'kollilla', 'aanu', 'nirkunnilla', 'nalla', 'vila',
+]);
+
+// Lightweight phrase/word transliteration maps (romanised Indic -> native script)
+const ROMANIZED_TRANSLITERATION: Record<string, Array<[RegExp, string]>> = {
+  'ta-en': [
+    [/\bromba\s+seekiram\s+mudiyudhu\b/gi, 'மிக வேகமாக குறைகிறது'],
+    [/\bseekiram\s+mudiyudhu\b/gi, 'வேகமாக குறைகிறது'],
+    [/\bseekiram\s+mudiyuthu\b/gi, 'வேகமாக குறைகிறது'],
+    [/\bseekiram\s+theerudhu\b/gi, 'வேகமாக குறைகிறது'],
+    [/\bnalla\s+iruku\b/gi, 'நன்றாக உள்ளது'],
+    [/\bnalla\s+irukku\b/gi, 'நன்றாக உள்ளது'],
+    [/\bromba\s+mosam\b/gi, 'மிக மோசம்'],
+    [/\bsoodagudhu\b|\bsudaagudhu\b/gi, 'சூடாகுது'],
+    [/\baana\b|\bana\b/gi, 'ஆனால்'],
+    [/\bromba\b/gi, 'மிக'],
+    [/\bnalla\b|\bnalladhu\b|\bnallaruku\b/gi, 'நல்ல'],
+    [/\bsemma\b|\bmass\b/gi, 'அருமை'],
+    [/\bmosam\b|\bkodumai\b/gi, 'மோசம்'],
+    [/\billa\b|\billai\b/gi, 'இல்லை'],
+    [/\bseekiram\b/gi, 'வேகமாக'],
+    [/\bmudiyudhu\b|\bmudiyuthu\b/gi, 'குறைகிறது'],
+    [/\bvilai\b/gi, 'விலை'],
+    [/\btharam\b/gi, 'தரம்'],
+  ],
+  'te-en': [
+    [/\bchala\s+bagundi\b|\bchala\s+bagundhi\b/gi, 'చాలా బాగుంది'],
+    [/\bchala\s+cheddaga\b|\bchala\s+chedda\b/gi, 'చాలా చెడ్డగా'],
+    [/\bchala\s+baledu\b/gi, 'చాలా బాలేదు'],
+    [/\bchala\s+ekkuva\b/gi, 'చాలా ఎక్కువ'],
+    [/\btvaraga\s+drain\b|\bthvaraga\s+drain\b/gi, 'త్వరగా డ్రైన్'],
+    [/\bvedekkuthondi\b/gi, 'వేడెక్కుతోంది'],
+    [/\bcheddaga\b|\bchedda\b/gi, 'చెడ్డగా'],
+    [/\bchetta\b/gi, 'చెత్త'],
+    [/\bdarunanga\b/gi, 'దారుణంగా'],
+    [/\bnasirakanga\b/gi, 'నాసిరకంగా'],
+    [/\bbagundi\b|\bbagundhi\b|\bbaagundi\b|\bbavundi\b/gi, 'బాగుంది'],
+    [/\bbaledu\b|\bbaledhu\b/gi, 'బాలేదు'],
+    [/\bchala\b/gi, 'చాలా'],
+    [/\bekkuva\b/gi, 'ఎక్కువ'],
+    [/\bkani\b|\bkaani\b/gi, 'కానీ'],
+    [/\bmanchidi\b|\bmanchiga\b/gi, 'మంచిది'],
+    [/\badhirindi\b|\bkeka\b/gi, 'అద్భుతం'],
+  ],
+  'kn-en': [
+    [/\btumba\s+kettadagide\b|\bthumba\s+kettadagide\b/gi, 'ತುಂಬಾ ಕೆಟ್ಟದಾಗಿದೆ'],
+    [/\btumba\s+kalape\b|\bthumba\s+kalape\b/gi, 'ತುಂಬಾ ಕಳಪೆಯಾಗಿದೆ'],
+    [/\bbegane\s+khaliyagutte\b/gi, 'ಬೇಗನೆ ಖಾಲಿಯಾಗುತ್ತದೆ'],
+    [/\bchennagide\b|\bchennagi\b/gi, 'ಚೆನ್ನಾಗಿದೆ'],
+    [/\bkettadagide\b|\bketta\b/gi, 'ಕೆಟ್ಟ'],
+    [/\bkalapeyagide\b|\bkalape\b/gi, 'ಕಳಪೆ'],
+    [/\baadare\b|\badare\b/gi, 'ಆದರೆ'],
+    [/\btumba\b|\bthumba\b/gi, 'ತುಂಬಾ'],
+    [/\badbhuta\b/gi, 'ಅದ್ಭುತ'],
+    [/\buttama\b/gi, 'ಉತ್ತಮ'],
+    [/\bbisi\b/gi, 'ಬಿಸಿ'],
+    [/\billa\b/gi, 'ಇಲ್ಲ'],
+  ],
+  'ml-en': [
+    [/\bvegathil\s+theerunnu\b/gi, 'വേഗത്തിൽ തീരുന്നു'],
+    [/\bchoodakunnu\b/gi, 'ചൂടാകുന്നു'],
+    [/\bnirkunnilla\b/gi, 'നിൽക്കുന്നില്ല'],
+    [/\bmikachathu\b/gi, 'മികച്ചതാണ്'],
+    [/\bnannayittundu\b/gi, 'നല്ലതാണ്'],
+    [/\badipoli\b|\bpwoli\b|\bkidilan\b/gi, 'അടിപൊളി'],
+    [/\bmosham\b|\bkollilla\b/gi, 'മോശം'],
+    [/\bennaal\b|\bennal\b/gi, 'എന്നാൽ'],
+    [/\bvalare\b/gi, 'വളരെ'],
+  ],
+  'hi-en': [
+    [/\bjaldi\s+khatam\b/gi, 'जल्दी खत्म'],
+    [/\bbahut\s+kharab\b/gi, 'बहुत खराब'],
+    [/\bbahut\s+accha\b|\bbahut\s+achha\b|\bbohot\s+accha\b/gi, 'बहुत अच्छा'],
+    [/\bbekaar\b|\bbekar\b/gi, 'बेकार'],
+    [/\bbakwas\b/gi, 'बकवास'],
+    [/\bkharab\b/gi, 'खराब'],
+    [/\bbadhiya\b|\bbadiya\b/gi, 'बढ़िया'],
+    [/\bshaandar\b/gi, 'शानदार'],
+    [/\bbehtareen\b/gi, 'बेहतरीन'],
+    [/\bghatiya\b/gi, 'घटिया'],
+    [/\bpareshan\b/gi, 'परेशान'],
+    [/\blekin\b/gi, 'लेकिन'],
+  ],
+};
+
+export function transliterateRomanizedIndic(text: string, langCode: string): string {
+  const rules = ROMANIZED_TRANSLITERATION[langCode];
+  if (!rules) return text;
+  let out = text;
+  for (const [re, repl] of rules) {
+    out = out.replace(re, repl);
+  }
+  return out;
+}
 
 export function preprocessReviewText(raw: string): {
   expandedText: string;
@@ -95,25 +216,43 @@ export function detectLanguageEnhanced(text: string): LanguageResult {
   }
   const tokens = text.toLowerCase().match(/[a-z']+/g) ?? [];
   const teStrong = tokens.filter((t) =>
-    ['champesthundi', 'champestundi', 'vasthundi', 'vastundi', 'bagundi', 'bagundhi', 'baagundi', 'bavundi', 'baledu', 'baledhu', 'ekkuva', 'kani', 'kaani', 'adhirindi'].includes(t)
+    ['champesthundi', 'champestundi', 'vasthundi', 'vastundi', 'bagundi', 'bagundhi', 'baagundi', 'bavundi', 'baledu', 'baledhu', 'ekkuva', 'kani', 'kaani', 'adhirindi', 'cheddaga', 'tvaraga', 'darunanga'].includes(t)
   ).length;
+  const taStrong = tokens.filter((t) =>
+    ['iruku', 'irukku', 'mudiyudhu', 'mudiyuthu', 'seekiram', 'romba', 'nalla', 'nalladhu', 'aana', 'semma', 'koraigiradhu', 'sudaagudhu', 'soodagudhu', 'mosam'].includes(t)
+  ).length;
+  const knStrong = tokens.filter((t) =>
+    ['chennagide', 'kettadagide', 'kalapeyagide', 'khaliyagutte', 'tumba', 'thumba', 'aadare', 'begane'].includes(t)
+  ).length;
+  const mlStrong = tokens.filter((t) =>
+    ['nannayittundu', 'mikachathu', 'vegathil', 'theerunnu', 'choodakunnu', 'nirkunnilla', 'adipoli', 'kollam', 'ennaal'].includes(t)
+  ).length;
+
   const teHits = tokens.filter((t) => ROMANIZED_TE_MARKERS.has(t)).length;
   const hiHits = tokens.filter((t) => ROMANIZED_HI_MARKERS.has(t)).length;
+  const taHits = tokens.filter((t) => ROMANIZED_TA_MARKERS.has(t)).length;
+  const knHits = tokens.filter((t) => ROMANIZED_KN_MARKERS.has(t)).length;
+  const mlHits = tokens.filter((t) => ROMANIZED_ML_MARKERS.has(t)).length;
 
-  if (teStrong >= 1 && teHits >= 2) {
+  const candidates: Array<{ code: string; name: string; strong: number; hits: number }> = [
+    { code: 'te-en', name: 'Telugu-English (Mixed)', strong: teStrong, hits: teHits },
+    { code: 'ta-en', name: 'Tamil-English (Tanglish)', strong: taStrong, hits: taHits },
+    { code: 'kn-en', name: 'Kannada-English (Mixed)', strong: knStrong, hits: knHits },
+    { code: 'ml-en', name: 'Malayalam-English (Mixed)', strong: mlStrong, hits: mlHits },
+    { code: 'hi-en', name: 'Hinglish (Mixed)', strong: 0, hits: hiHits },
+  ];
+
+  // Pick strongest romanized Indic signal
+  const ranked = candidates
+    .filter((c) => (c.strong >= 1 && c.hits >= 2) || c.hits >= 3 || (c.code === 'hi-en' && c.hits >= 2))
+    .sort((a, b) => (b.strong * 2 + b.hits) - (a.strong * 2 + a.hits));
+
+  if (ranked.length > 0) {
+    const top = ranked[0];
     return {
-      code: 'te-en',
-      name: 'Telugu-English (Mixed)',
-      confidence: Number(Math.min(0.94, 0.64 + teHits * 0.08).toFixed(3)),
-      isCodeMixed: true,
-      scriptDetected: 'Latin',
-    };
-  }
-  if (hiHits >= 2) {
-    return {
-      code: 'hi-en',
-      name: 'Hinglish (Mixed)',
-      confidence: Number(Math.min(0.93, 0.6 + hiHits * 0.08).toFixed(3)),
+      code: top.code,
+      name: top.name,
+      confidence: Number(Math.min(0.94, 0.62 + top.hits * 0.07 + top.strong * 0.04).toFixed(3)),
       isCodeMixed: true,
       scriptDetected: 'Latin',
     };
@@ -177,14 +316,18 @@ export class RuleBasedProvider implements NlpProvider {
   async analyze(rawText: string, options?: NlpAnalyzeOptions): Promise<TextAnalysisResult> {
     const started = performance.now();
     const { expandedText, hadContractionNegation } = preprocessReviewText(rawText);
+    const language = detectLanguageEnhanced(rawText);
+    const transliteratedText = language.isCodeMixed && language.scriptDetected === 'Latin'
+      ? transliterateRomanizedIndic(expandedText, language.code)
+      : expandedText;
 
     // Delegate core clause-level ABSA strictly to the existing rule-based engine
-    const base = analyzeReviewText(expandedText, {
+    const base = analyzeReviewText(transliteratedText, {
       rating: options?.rating ?? null,
       domain: options?.domain ?? 'auto',
+      emotionLabelSet: options?.emotionLabelSet ?? '12-class',
     });
 
-    const language = detectLanguageEnhanced(rawText);
     const nuances = detectNuances(rawText, expandedText, hadContractionNegation);
     let aspects = [...base.aspects];
     let emotion = { ...base.emotion };
@@ -494,12 +637,19 @@ export class RuleBasedProvider implements NlpProvider {
     }
 
     const processingMs = Number((performance.now() - started).toFixed(2));
+    const ekman = mapEmotionToEkman(emotion.primaryEmotion, emotion.scores, lower);
     return {
       ...base,
       originalText: rawText,
+      transliteratedText: transliteratedText !== expandedText ? transliteratedText : undefined,
       language,
       aspects,
-      emotion,
+      emotion: {
+        ...emotion,
+        emotionLabelSet: options?.emotionLabelSet ?? '12-class',
+        ekmanEmotion: ekman.ekmanEmotion,
+        ekmanScores: ekman.ekmanScores,
+      },
       overallSentiment,
       overallScore,
       overallConfidence,
@@ -535,7 +685,14 @@ export class TransformerProvider implements NlpProvider {
     const timer = setTimeout(() => controller.abort(), 900);
     try {
       const resp = await fetch(`${this.url}/health`, { signal: controller.signal });
-      return resp.ok;
+      if (!resp.ok) return false;
+      const text = await resp.text();
+      try {
+        const data = JSON.parse(text) as { service?: string; status?: string; model?: string; model_loaded?: boolean };
+        return data?.service === 'InsightLens FastAPI NLP' || (data?.status === 'ok' && Boolean(data?.model || data?.service));
+      } catch {
+        return false;
+      }
     } catch {
       return false;
     } finally {
@@ -579,7 +736,29 @@ export class TransformerProvider implements NlpProvider {
 
 // ---------------------------------------------------------------------------
 // Provider 3: GeminiProvider (escalation for low-confidence & code-mixed text)
+// With retry + exponential backoff + jitter (max 3), timeout, and TTL cache
 // ---------------------------------------------------------------------------
+const GEMINI_CACHE_TTL_MS = 15 * 60 * 1000;
+const GEMINI_CACHE_MAX = 500;
+const geminiResultCache = new Map<string, { expiresAt: number; result: TextAnalysisResult }>();
+
+function isTransientError(err: unknown): boolean {
+  const m = (err instanceof Error ? err.message : String(err ?? '')).toLowerCase();
+  return (
+    m.includes('503') || m.includes('429') || m.includes('unavailable') ||
+    m.includes('high demand') || m.includes('resource_exhausted') ||
+    m.includes('timeout') || m.includes('aborted') || m.includes('fetch failed') ||
+    m.includes('overloaded') || m.includes('econnreset')
+  );
+}
+
+function friendlyGeminiReason(err: unknown): string {
+  const m = (err instanceof Error ? err.message : '').toLowerCase();
+  if (m.includes('timeout') || m.includes('abort')) return 'AI fallback timed out; kept local analysis result.';
+  if (m.includes('429') || m.includes('quota')) return 'AI fallback temporarily rate-limited; kept local analysis result.';
+  return 'AI fallback temporarily busy; kept local analysis result.';
+}
+
 export class GeminiProvider implements NlpProvider {
   readonly name = 'GeminiProvider (gemini-4-hydrogen)';
   readonly engineId: AnalysisEngine = 'gemini_hybrid';
@@ -605,62 +784,96 @@ export class GeminiProvider implements NlpProvider {
   async analyze(rawText: string, options?: NlpAnalyzeOptions): Promise<TextAnalysisResult> {
     const ai = this.getClient();
     if (!ai) {
-      throw new Error('GEMINI_API_KEY is not configured on the server.');
+      throw new Error('AI fallback is not configured on the server.');
     }
+    const cacheKey = crypto
+      .createHash('sha256')
+      .update(`${options?.domain ?? 'auto'}::${options?.emotionLabelSet ?? '12-class'}::${rawText.trim()}`)
+      .digest('hex');
+    const hit = geminiResultCache.get(cacheKey);
+    if (hit && hit.expiresAt > Date.now()) {
+      return { ...hit.result, processingMs: 0.1 };
+    }
+
     const started = performance.now();
     const { expandedText } = preprocessReviewText(rawText);
 
-    const response = await ai.models.generateContent({
-      model: 'gemini-4-hydrogen',
-      contents: `Analyze this customer review strictly from its text (never use any star rating):\n"${rawText}"`,
-      config: {
-        systemInstruction:
-          'You are a multilingual aspect-based sentiment analysis engine. Handle English, Hindi, Telugu, Tamil, Kannada, Malayalam, Marathi, Bengali, Urdu, and romanized code-mixing (Hinglish, Telugu-English). Detect sarcasm, negation, comparisons, disappointment relative to price, and mixed sentiment accurately. Return JSON matching the schema.',
-        thinkingConfig: { thinkingLevel: ThinkingLevel.LOW },
-        responseMimeType: 'application/json',
-        responseSchema: {
-          type: Type.OBJECT,
-          properties: {
-            languageCode: { type: Type.STRING },
-            languageName: { type: Type.STRING },
-            isCodeMixed: { type: Type.BOOLEAN },
-            overallSentiment: { type: Type.STRING, description: 'positive, neutral, negative, or mixed' },
-            overallScore: { type: Type.NUMBER, description: 'Range -1 to 1' },
-            overallConfidence: { type: Type.NUMBER, description: 'Range 0 to 1' },
-            primaryEmotion: {
-              type: Type.STRING,
-              description:
-                'One of: Satisfaction, Happiness, Excitement, Trust, Frustration, Anger, Disappointment, Sadness, Confusion, Fear, Indifference, Unknown',
-            },
-            emotionConfidence: { type: Type.NUMBER, description: 'Range 0 to 1' },
-            nuances: {
-              type: Type.OBJECT,
-              properties: {
-                sarcasm: { type: Type.BOOLEAN },
-                negation: { type: Type.BOOLEAN },
-                comparison: { type: Type.BOOLEAN },
-                priceDisappointment: { type: Type.BOOLEAN },
-                mixedSentiment: { type: Type.BOOLEAN },
-              },
-            },
-            aspects: {
-              type: Type.ARRAY,
-              items: {
+    let response: Awaited<ReturnType<typeof ai.models.generateContent>> | null = null;
+    let lastErr: unknown = null;
+    for (let attempt = 0; attempt <= 3; attempt++) {
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), 12000);
+      try {
+        response = await Promise.race([
+          ai.models.generateContent({
+            model: 'gemini-4-hydrogen',
+            contents: `Analyze this customer review strictly from its text (never use any star rating):\n"${rawText}"`,
+            config: {
+              systemInstruction:
+                'You are a multilingual aspect-based sentiment analysis engine. Handle English, Spanish, French, German, Portuguese, Arabic, Chinese, Japanese, Hindi, Telugu, Tamil, Kannada, Malayalam, Marathi, Bengali, Urdu, and romanized code-mixing (Hinglish, Telugu-English, Tanglish, Kannada-English, Malayalam-English). Detect sarcasm, negation, comparisons, disappointment relative to price, and mixed sentiment accurately. Return JSON matching the schema.',
+              thinkingConfig: { thinkingLevel: ThinkingLevel.LOW },
+              responseMimeType: 'application/json',
+              responseSchema: {
                 type: Type.OBJECT,
                 properties: {
-                  aspect: { type: Type.STRING },
-                  sentiment: { type: Type.STRING, description: 'positive, neutral, or negative' },
-                  score: { type: Type.NUMBER },
-                  confidence: { type: Type.NUMBER },
-                  matchedTerm: { type: Type.STRING },
-                  clauseText: { type: Type.STRING },
+                  languageCode: { type: Type.STRING },
+                  languageName: { type: Type.STRING },
+                  isCodeMixed: { type: Type.BOOLEAN },
+                  overallSentiment: { type: Type.STRING, description: 'positive, neutral, negative, or mixed' },
+                  overallScore: { type: Type.NUMBER, description: 'Range -1 to 1' },
+                  overallConfidence: { type: Type.NUMBER, description: 'Range 0 to 1' },
+                  primaryEmotion: {
+                    type: Type.STRING,
+                    description:
+                      'One of: Satisfaction, Happiness, Excitement, Trust, Frustration, Anger, Disappointment, Sadness, Confusion, Fear, Indifference, Unknown',
+                  },
+                  emotionConfidence: { type: Type.NUMBER, description: 'Range 0 to 1' },
+                  nuances: {
+                    type: Type.OBJECT,
+                    properties: {
+                      sarcasm: { type: Type.BOOLEAN },
+                      negation: { type: Type.BOOLEAN },
+                      comparison: { type: Type.BOOLEAN },
+                      priceDisappointment: { type: Type.BOOLEAN },
+                      mixedSentiment: { type: Type.BOOLEAN },
+                    },
+                  },
+                  aspects: {
+                    type: Type.ARRAY,
+                    items: {
+                      type: Type.OBJECT,
+                      properties: {
+                        aspect: { type: Type.STRING },
+                        sentiment: { type: Type.STRING, description: 'positive, neutral, or negative' },
+                        score: { type: Type.NUMBER },
+                        confidence: { type: Type.NUMBER },
+                        matchedTerm: { type: Type.STRING },
+                        clauseText: { type: Type.STRING },
+                      },
+                    },
+                  },
                 },
               },
             },
-          },
-        },
-      },
-    });
+          }),
+          new Promise<never>((_, reject) => {
+            controller.signal.addEventListener('abort', () => reject(new Error('timeout')));
+          }),
+        ]);
+        clearTimeout(timer);
+        break;
+      } catch (err) {
+        clearTimeout(timer);
+        lastErr = err;
+        if (attempt < 3 && isTransientError(err)) {
+          const delay = 350 * Math.pow(2, attempt) + Math.floor(Math.random() * 180);
+          await new Promise((r) => setTimeout(r, delay));
+          continue;
+        }
+        throw new Error(friendlyGeminiReason(err));
+      }
+    }
+    if (!response) throw new Error(friendlyGeminiReason(lastErr));
 
     const parsed = JSON.parse((response.text ?? '{}').trim()) as {
       languageCode?: string;
@@ -732,7 +945,8 @@ export class GeminiProvider implements NlpProvider {
     );
 
     const processingMs = Number((performance.now() - started).toFixed(2));
-    return {
+    const ekman = mapEmotionToEkman(primaryEmotion, emotionScores, rawText.toLowerCase());
+    const result: TextAnalysisResult = {
       originalText: rawText,
       normalizedText: rawText.trim(),
       cleanedText: expandedText.trim(),
@@ -763,6 +977,9 @@ export class GeminiProvider implements NlpProvider {
         uncertain: false,
         evidenceTerms: [],
         method: 'gemini_4_hydrogen_emotion',
+        emotionLabelSet: options?.emotionLabelSet ?? '12-class',
+        ekmanEmotion: ekman.ekmanEmotion,
+        ekmanScores: ekman.ekmanScores,
       },
       engine: 'gemini_hybrid',
       modelVersion: `gemini-4-hydrogen+${PIPELINE_VERSION}`,
@@ -777,6 +994,15 @@ export class GeminiProvider implements NlpProvider {
         mixedSentiment: Boolean(parsed.nuances?.mixedSentiment || overallSentiment === 'mixed'),
       },
     };
+    if (geminiResultCache.size >= GEMINI_CACHE_MAX) {
+      const oldest = geminiResultCache.keys().next().value;
+      if (oldest) geminiResultCache.delete(oldest);
+    }
+    geminiResultCache.set(cacheKey, {
+      expiresAt: Date.now() + GEMINI_CACHE_TTL_MS,
+      result,
+    });
+    return result;
   }
 }
 
@@ -952,8 +1178,9 @@ export class HybridNlpPipeline {
 
     // 2. Decide whether to escalate to GeminiProvider
     const lowConfidence = primaryResult.overallConfidence < threshold;
+    const noOpinionFound = Boolean(primaryResult.noOpinionFound);
     const isCodeMixed = Boolean(primaryResult.language.isCodeMixed);
-    const shouldEscalate = lowConfidence || isCodeMixed;
+    const shouldEscalate = lowConfidence || noOpinionFound || isCodeMixed;
 
     if (!shouldEscalate) {
       trace.push({
@@ -972,7 +1199,9 @@ export class HybridNlpPipeline {
       };
     }
 
-    const escalationReason = lowConfidence
+    const escalationReason = noOpinionFound
+      ? `No opinion cue found (low confidence ${primaryResult.overallConfidence})`
+      : lowConfidence
       ? `Confidence ${primaryResult.overallConfidence} < threshold ${threshold}`
       : `Code-mixed language detected (${primaryResult.language.code})`;
 
@@ -989,19 +1218,37 @@ export class HybridNlpPipeline {
     if (geminiAvailable) {
       try {
         const gemRes = await this.gemini.analyze(text, options);
+        const isWeakIntl =
+          primaryResult.language.code !== 'en' &&
+          primaryResult.language.code !== 'unknown' &&
+          (noOpinionFound || (primaryResult.lexiconCoverage ?? 1) < 0.15);
+        const finalAspects = isWeakIntl
+          ? gemRes.aspects.map((a) => ({
+              ...a,
+              method: 'translated_fallback',
+              confidence: Number(Math.min(0.85, a.confidence * 0.88).toFixed(3)),
+            }))
+          : gemRes.aspects;
+        const finalConfidence = isWeakIntl
+          ? Number(Math.min(0.85, gemRes.overallConfidence * 0.88).toFixed(3))
+          : gemRes.overallConfidence;
         trace.push({
           provider: this.gemini.name,
           engine: gemRes.engine,
           status: 'used',
-          confidence: gemRes.overallConfidence,
+          confidence: finalConfidence,
           latencyMs: gemRes.processingMs,
-          reason: `Escalated from ${primaryProviderName}: ${escalationReason}.`,
+          reason: isWeakIntl
+            ? `Translated fallback (${primaryResult.language.code} -> en) due to weak local lexicon coverage.`
+            : `Escalated from ${primaryProviderName}: ${escalationReason}.`,
         });
         return {
           ...gemRes,
+          aspects: finalAspects,
+          overallConfidence: finalConfidence,
           engineTrace: trace,
           routedFrom: primaryProviderName,
-          routingReason: escalationReason,
+          routingReason: isWeakIntl ? 'translated_fallback' : escalationReason,
         };
       } catch (err) {
         trace.push({

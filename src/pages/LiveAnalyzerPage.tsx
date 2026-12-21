@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import {
   api,
+  isRtlReviewText,
   type NlpEngineMode,
   type TaxonomyDomain,
   type TextAnalysisResult,
@@ -123,14 +124,15 @@ export function LiveAnalyzerPage() {
 
         <div>
           <label className="block text-xs font-medium text-slate-600 dark:text-slate-400 mb-1.5">
-            Review Text (supports English, Hindi, Telugu, Tamil, Kannada, Malayalam, Marathi, Bengali, Urdu, Hinglish, Telugu-English code-mixed)
+            Review Text (supports English, Hindi, Telugu, Tamil, Kannada, Malayalam, Marathi, Bengali, Urdu, Hinglish, Telugu-English, Spanish, French, German, Portuguese, Arabic, Chinese, Japanese)
           </label>
           <textarea
             value={text}
             onChange={(e) => setText(e.target.value)}
             rows={3}
+            dir={isRtlReviewText(text) ? 'rtl' : undefined}
             placeholder="Type or paste a customer review..."
-            className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-3 py-2 text-sm text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-indigo-500/40"
+            className={`w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-3 py-2 text-sm text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-indigo-500/40 ${isRtlReviewText(text) ? 'text-right' : ''}`}
           />
         </div>
 
@@ -376,7 +378,10 @@ export function LiveAnalyzerPage() {
                             ? a.opinions.map((o) => `${o.term}${o.negated ? ' (negated)' : ''}`).join(', ')
                             : '—'}
                         </td>
-                        <td className="px-4 py-2.5 text-slate-600 dark:text-slate-400">
+                        <td
+                          dir={isRtlReviewText(a.clauseText, result.language.code) ? 'rtl' : undefined}
+                          className={`px-4 py-2.5 text-slate-600 dark:text-slate-400 ${isRtlReviewText(a.clauseText, result.language.code) ? 'text-right' : ''}`}
+                        >
                           “{a.clauseText}”
                         </td>
                       </tr>

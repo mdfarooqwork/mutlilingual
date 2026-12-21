@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { ChevronDown, ChevronUp, Search } from 'lucide-react';
-import { api, type FilterParams, type ReviewRecord } from '../api.ts';
+import { api, isRtlReviewText, type FilterParams, type ReviewRecord } from '../api.ts';
 import {
   EmptyState,
   ErrorBanner,
@@ -138,7 +138,10 @@ export function ReviewsPage({
                             ) : (
                               <ChevronDown className="w-3.5 h-3.5 mt-0.5 text-slate-400 shrink-0" />
                             )}
-                            <span className="text-slate-800 dark:text-slate-200 line-clamp-2">
+                            <span
+                              dir={isRtlReviewText(r.originalText, r.languageCode) ? 'rtl' : undefined}
+                              className={`text-slate-800 dark:text-slate-200 line-clamp-2 ${isRtlReviewText(r.originalText, r.languageCode) ? 'text-right w-full' : ''}`}
+                            >
                               {r.originalText}
                             </span>
                           </div>
@@ -171,7 +174,12 @@ export function ReviewsPage({
                             <div className="grid grid-cols-1 md:grid-cols-2 gap-4 text-xs">
                               <div>
                                 <div className="font-semibold text-slate-500 mb-1">Original Text</div>
-                                <p className="text-slate-800 dark:text-slate-200">{r.originalText}</p>
+                                <p
+                                  dir={isRtlReviewText(r.originalText, r.languageCode) ? 'rtl' : undefined}
+                                  className={`text-slate-800 dark:text-slate-200 ${isRtlReviewText(r.originalText, r.languageCode) ? 'text-right' : ''}`}
+                                >
+                                  {r.originalText}
+                                </p>
                               </div>
                               <div>
                                 <div className="font-semibold text-slate-500 mb-1">

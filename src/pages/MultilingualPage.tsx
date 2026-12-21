@@ -10,7 +10,7 @@ import {
   YAxis,
 } from 'recharts';
 import { AlertTriangle, Globe, Info, Languages } from 'lucide-react';
-import { api, type FilterParams } from '../api.ts';
+import { api, isRtlReviewText, type FilterParams } from '../api.ts';
 import { EmptyState, ErrorBanner, LoadingPanel, MetricTile, PageHeader } from '../components/ui.tsx';
 
 type MultilingualData = Awaited<ReturnType<typeof api.getMultilingualIntelligence>>;
@@ -281,7 +281,12 @@ export function MultilingualPage({
                     {s.overallSentiment} ({Math.round(s.confidence * 100)}%)
                   </span>
                 </div>
-                <p className="text-slate-800 dark:text-slate-200">{s.originalText}</p>
+                <p
+                  dir={isRtlReviewText(s.originalText) ? 'rtl' : undefined}
+                  className={`text-slate-800 dark:text-slate-200 ${isRtlReviewText(s.originalText) ? 'text-right' : ''}`}
+                >
+                  {s.originalText}
+                </p>
                 {s.aspects.length > 0 && (
                   <div className="flex flex-wrap gap-1">
                     {s.aspects.map((a, idx) => (
@@ -332,7 +337,10 @@ export function MultilingualPage({
                     <td className="px-4 py-2.5 whitespace-nowrap font-medium text-slate-700 dark:text-slate-300">
                       {row.languageName}
                     </td>
-                    <td className="px-4 py-2.5 text-slate-800 dark:text-slate-200 max-w-xs">
+                    <td
+                      dir={isRtlReviewText(row.originalText, row.languageCode) ? 'rtl' : undefined}
+                      className={`px-4 py-2.5 text-slate-800 dark:text-slate-200 max-w-xs ${isRtlReviewText(row.originalText, row.languageCode) ? 'text-right' : ''}`}
+                    >
                       {row.originalText}
                     </td>
                     <td className="px-4 py-2.5 text-slate-600 dark:text-slate-400 max-w-xs">

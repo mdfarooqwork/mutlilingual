@@ -1,3 +1,4 @@
+import crypto from 'node:crypto';
 import { GoogleGenAI, Type, type Content, type FunctionDeclaration } from '@google/genai';
 import {
   computeAspectAggregates,
@@ -6,6 +7,79 @@ import {
   computeTrends,
 } from './analytics.ts';
 import type { ReviewRecord } from './types.ts';
+
+const ASK_CACHE_TTL_MS = 5 * 60 * 1000;
+const ASK_CACHE_MAX = 200;
+const askCache = new Map<string, { expiresAt: number; response: AskResponse }>();
+
+export function clearAskCache(): void {
+  askCache.clear();
+}
+
+function isRetryableGeminiError(err: unknown): boolean {
+  const msg = (err instanceof Error ? err.message : String(err ?? '')).toLowerCase();
+  return (
+    msg.includes('503') ||
+    msg.includes('429') ||
+    msg.includes('unavailable') ||
+    msg.includes('high demand') ||
+    msg.includes('resource_exhausted') ||
+    msg.includes('timeout') ||
+    msg.includes('aborted') ||
+    msg.includes('overloaded') ||
+    msg.includes('fetch failed') ||
+    msg.includes('econnreset')
+  );
+}
+
+export async function withGeminiRetry<T>(
+  fn: (signal: AbortSignal) => Promise<T>,
+  opts?: { maxRetries?: number; timeoutMs?: number; baseDelayMs?: number }
+): Promise<T> {
+  const maxRetries = opts?.maxRetries ?? 3;
+  const timeoutMs = opts?.timeoutMs ?? 12000;
+  const baseDelayMs = opts?.baseDelayMs ?? 350;
+  let lastErr: unknown;
+
+  for (let attempt = 0; attempt <= maxRetries; attempt++) {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), timeoutMs);
+    try {
+      return await Promise.race([
+        fn(controller.signal),
+        new Promise<T>((_, reject) => {
+          controller.signal.addEventListener('abort', () => {
+            reject(new Error('Request timed out'));
+          });
+        }),
+      ]);
+    } catch (err) {
+      lastErr = err;
+      clearTimeout(timer);
+      if (attempt < maxRetries && isRetryableGeminiError(err)) {
+        const jitter = Math.floor(Math.random() * 180);
+        const delay = baseDelayMs * Math.pow(2, attempt) + jitter;
+        await new Promise((r) => setTimeout(r, delay));
+        continue;
+      }
+      break;
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+  throw lastErr;
+}
+
+export function friendlyGeminiFallbackMessage(err?: unknown): string {
+  const msg = (err instanceof Error ? err.message : '').toLowerCase();
+  if (msg.includes('timeout') || msg.includes('abort')) {
+    return 'The AI assistant took too long to respond. Showing a verified summary computed directly from the database instead.';
+  }
+  if (msg.includes('429') || msg.includes('quota') || msg.includes('resource_exhausted')) {
+    return 'The AI assistant is temporarily busy due to rate limits. Showing a verified summary computed directly from the database instead.';
+  }
+  return 'The AI assistant is temporarily unavailable due to high demand. Showing a verified summary computed directly from the database instead.';
+}
 
 export interface AskStat {
   label: string;
@@ -537,9 +611,19 @@ export async function askInsightLens(
     };
   }
 
+  const cacheFingerprint = crypto
+    .createHash('sha256')
+    .update(`${reviews.length}:${reviews[0]?.id ?? ''}:${reviews[reviews.length - 1]?.id ?? ''}:${question.trim().toLowerCase()}`)
+    .digest('hex');
+  const cached = askCache.get(cacheFingerprint);
+  if (cached && cached.expiresAt > Date.now()) {
+    return cached.response;
+  }
+
   const apiKey = process.env.GEMINI_API_KEY;
-  if (!apiKey) {
-    return runDeterministicFallback(question, reviews, ctx);
+  if (!apiKey || apiKey === 'MY_GEMINI_API_KEY') {
+    const fb = runDeterministicFallback(question, reviews, ctx);
+    return fb;
   }
 
   const ai = new GoogleGenAI({
@@ -565,49 +649,72 @@ export async function askInsightLens(
   ];
 
   let finalText = '';
-  for (let round = 0; round < 3; round++) {
-    const resp = await ai.models.generateContent({
-      model: 'gemini-4-hydrogen',
-      contents,
-      config: {
-        systemInstruction,
-        tools: [{ functionDeclarations: TOOL_DECLARATIONS }],
-      },
-    });
-
-    const candidateContent = resp.candidates?.[0]?.content;
-    const calls = resp.functionCalls;
-
-    if (!calls || calls.length === 0) {
-      finalText = (resp.text || '').trim();
-      break;
-    }
-
-    if (candidateContent) {
-      contents.push(candidateContent);
-    }
-
-    const responseParts = calls.map((fc) => {
-      const toolResult = executeTool(
-        fc.name || '',
-        (fc.args as Record<string, unknown>) || {},
-        reviews,
-        ctx
+  try {
+    for (let round = 0; round < 3; round++) {
+      const resp = await withGeminiRetry(
+        () =>
+          ai.models.generateContent({
+            model: 'gemini-4-hydrogen',
+            contents,
+            config: {
+              systemInstruction,
+              tools: [{ functionDeclarations: TOOL_DECLARATIONS }],
+            },
+          }),
+        { maxRetries: 3, timeoutMs: 12000, baseDelayMs: 350 }
       );
-      return {
-        functionResponse: {
-          id: fc.id,
-          name: fc.name || '',
-          response: toolResult,
-        },
-      };
-    });
 
-    contents.push({ role: 'user', parts: responseParts });
+      const candidateContent = resp.candidates?.[0]?.content;
+      const calls = resp.functionCalls;
+
+      if (!calls || calls.length === 0) {
+        finalText = (resp.text || '').trim();
+        break;
+      }
+
+      if (candidateContent) {
+        contents.push(candidateContent);
+      }
+
+      const responseParts = calls.map((fc) => {
+        const toolResult = executeTool(
+          fc.name || '',
+          (fc.args as Record<string, unknown>) || {},
+          reviews,
+          ctx
+        );
+        return {
+          functionResponse: {
+            id: fc.id,
+            name: fc.name || '',
+            response: toolResult,
+          },
+        };
+      });
+
+      contents.push({ role: 'user', parts: responseParts });
+    }
+  } catch (err) {
+    // Graceful friendly fallback — NEVER leak raw provider error / 503 JSON to the UI!
+    const fallbackCtx: ToolExecutionContext = {
+      collectedStats: [],
+      collectedQuotes: [],
+      collectedChart: null,
+      collectedActions: [],
+      toolsCalled: [],
+    };
+    const fb = runDeterministicFallback(question, reviews, fallbackCtx);
+    const friendlyNote = friendlyGeminiFallbackMessage(err);
+    const fallbackResponse: AskResponse = {
+      ...fb,
+      engine: 'deterministic_sql_fallback',
+      directAnswer: `${friendlyNote} ${fb.directAnswer}`,
+    };
+    return fallbackResponse;
   }
 
   const quotes = dedupeQuotes(ctx.collectedQuotes);
-  return {
+  const finalResponse: AskResponse = {
     question,
     engine: 'gemini-4-hydrogen (function calling)',
     insufficientData: ctx.toolsCalled.length === 0 && quotes.length === 0,
@@ -621,4 +728,15 @@ export async function askInsightLens(
     recommendedActions: ctx.collectedActions.slice(0, 3),
     toolsCalled: ctx.toolsCalled,
   };
+
+  if (askCache.size >= ASK_CACHE_MAX) {
+    const firstKey = askCache.keys().next().value;
+    if (firstKey) askCache.delete(firstKey);
+  }
+  askCache.set(cacheFingerprint, {
+    expiresAt: Date.now() + ASK_CACHE_TTL_MS,
+    response: finalResponse,
+  });
+
+  return finalResponse;
 }

@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Kanban, Plus, Table2, Trash2 } from 'lucide-react';
-import { api, type ActionItem } from '../api.ts';
+import { api, type ActionItem, type FilterParams } from '../api.ts';
 import { CreateActionModal } from '../components/CreateActionModal.tsx';
 import { EmptyState, ErrorBanner, LoadingPanel, PageHeader, PriorityText } from '../components/ui.tsx';
 
@@ -13,7 +13,7 @@ const STATUS_COLUMNS: Array<{ id: ActionItem['status']; label: string }> = [
   { id: 'resolved', label: 'Resolved' },
 ];
 
-export function ActionsPage() {
+export function ActionsPage({ filters }: { filters?: FilterParams }) {
   const [actions, setActions] = useState<ActionWithImpact[]>([]);
   const [view, setView] = useState<'kanban' | 'table'>('kanban');
   const [showCreate, setShowCreate] = useState(false);
@@ -24,7 +24,7 @@ export function ActionsPage() {
     setLoading(true);
     setError(null);
     api
-      .getActions()
+      .getActions(filters?.datasetId, filters?.productId)
       .then((res) => setActions(res.actions))
       .catch((err) => setError(err instanceof Error ? err.message : 'Failed to load actions.'))
       .finally(() => setLoading(false));
@@ -32,7 +32,7 @@ export function ActionsPage() {
 
   useEffect(() => {
     load();
-  }, []);
+  }, [filters?.datasetId, filters?.productId]);
 
   const handleStatusChange = async (id: string, status: ActionItem['status']) => {
     try {

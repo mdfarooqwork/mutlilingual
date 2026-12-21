@@ -1,16 +1,92 @@
 import type {
   AspectMention,
   AspectSentimentLabel,
+  EkmanEmotionLabel,
   EmotionLabel,
   EmotionPrediction,
+  EmotionTaxonomyMode,
   LanguageResult,
   OpinionMention,
   SentimentLabel,
   TaxonomyDomain,
   TextAnalysisResult,
 } from './types.ts';
+import {
+  detectInternationalLanguage,
+  getAllInternationalClauseMarkers,
+  getAllInternationalDiminishers,
+  getAllInternationalEmotionCues,
+  getAllInternationalIntensifiers,
+  getAllInternationalNegativeWords,
+  getAllInternationalNegations,
+  getAllInternationalNeutralWords,
+  getAllInternationalPhrases,
+  getAllInternationalPositiveWords,
+  getAllInternationalPostNegations,
+  getInternationalAspectKeywords,
+  segmentNoSpaceText,
+} from './languageRegistry.ts';
 
-export const MODEL_VERSION = 'insightlens-clause-absa-2.0.0';
+export const MODEL_VERSION = 'insightlens-clause-absa-2.2.0';
+
+// Mapping from 12-class emotion taxonomy to 7-class Ekman + Neutral
+export const EMOTION_12_TO_7_MAP: Record<EmotionLabel, EkmanEmotionLabel> = {
+  Satisfaction: 'Joy',
+  Happiness: 'Joy',
+  Excitement: 'Joy',
+  Trust: 'Joy',
+  Frustration: 'Anger',
+  Anger: 'Anger',
+  Disappointment: 'Sadness',
+  Sadness: 'Sadness',
+  Confusion: 'Surprise',
+  Fear: 'Fear',
+  Indifference: 'Neutral',
+  Unknown: 'Neutral',
+};
+
+const DISGUST_CUES = [
+  'disgusting', 'gross', 'filthy', 'nasty', 'repulsive', 'revolting', 'stale', 'rotten',
+  'dirty', 'unhygienic', 'scam', 'fraud', 'garbage', 'trash', 'junk', 'pathetic', 'cheated',
+  'गंदा', 'घटिया', 'బక్క', 'చెత్త', 'అసహ్యం', 'அருவருப்பு', 'ಕೊಳಕು', 'ವಿಕಾರ', 'വൃത്തികെട്ട',
+];
+
+export function mapEmotionToEkman(
+  primary12: EmotionLabel,
+  scores12: Record<EmotionLabel, number>,
+  textLower = ''
+): { ekmanEmotion: EkmanEmotionLabel; ekmanScores: Record<EkmanEmotionLabel, number> } {
+  const ekmanScores: Record<EkmanEmotionLabel, number> = {
+    Joy: 0,
+    Anger: 0,
+    Sadness: 0,
+    Fear: 0,
+    Surprise: 0,
+    Disgust: 0,
+    Neutral: 0,
+  };
+  for (const [label, score] of Object.entries(scores12) as Array<[EmotionLabel, number]>) {
+    const mapped = EMOTION_12_TO_7_MAP[label] ?? 'Neutral';
+    ekmanScores[mapped] = Number((ekmanScores[mapped] + score).toFixed(3));
+  }
+  const hasDisgustCue = DISGUST_CUES.some((cue) => textLower.includes(cue));
+  if (hasDisgustCue && (primary12 === 'Anger' || primary12 === 'Disappointment' || primary12 === 'Frustration')) {
+    ekmanScores.Disgust = Number(Math.max(ekmanScores.Disgust, 0.45).toFixed(3));
+    return { ekmanEmotion: 'Disgust', ekmanScores };
+  }
+  const ekmanEmotion = EMOTION_12_TO_7_MAP[primary12] ?? 'Neutral';
+  return { ekmanEmotion, ekmanScores };
+}
+
+// Lightweight Indic suffix stripping for agglutinative/inflected forms
+const INDIC_SUFFIX_RE =
+  /(?:వరకు|తోంది|తున్నది|తున్నారు|గా|లో|ని|కి|కు|తో|నుంచి|ల|లు|మై|మైన|యైన|யான|யாக|ஆக|இல்|உடன்|ஐ|க்கு|கிறது|கின்றன|கள்|ಾದ|ವಾಗಿದೆ|ಯಾಗಿದೆ|ಆಗಿದೆ|ಗಳಲ್ಲಿ|ಗೆ|ಅನ್ನು|ನ್ನ|ತ್ತದೆ|ುತ್ತ|ാണ്|താണ്|ത്തിൽ|യുടെ|യ്ക്ക്|ുന്നു|ില്ല|ിനെ)$/;
+
+function stripIndicSuffix(tok: string): string {
+  if (tok.length <= 3 || !/[\u0900-\u0DFF]/.test(tok)) return tok;
+  const stripped = tok.replace(INDIC_SUFFIX_RE, '');
+  return stripped.length >= 2 ? stripped : tok;
+}
 
 // ---------------------------------------------------------------------------
 // 1. Emoji Decoding & Normalization
@@ -137,6 +213,12 @@ export function detectLanguage(text: string): LanguageResult {
     };
   }
 
+  // Check 7 international language packs (distinguishes ja/zh, ar/ur, es/fr/de/pt vs en)
+  const intlMatch = detectInternationalLanguage(text);
+  if (intlMatch && (intlMatch.scriptDetected === 'Japanese' || intlMatch.scriptDetected === 'Han' || intlMatch.scriptDetected === 'Arabic')) {
+    return intlMatch;
+  }
+
   const letters = text.match(/[\p{L}]/gu) ?? [];
   const totalLetters = Math.max(1, letters.length);
   const latinCount = (text.match(/[A-Za-z]/g) ?? []).length;
@@ -195,6 +277,10 @@ export function detectLanguage(text: string): LanguageResult {
     };
   }
 
+  if (intlMatch) {
+    return intlMatch;
+  }
+
   if (latinCount > 0) {
     return {
       code: 'en',
@@ -231,8 +317,8 @@ const ASPECT_TAXONOMY: AspectDef[] = [
     keywords: [
       'display', 'screen', 'amoled', 'oled', 'lcd', 'refresh rate', 'brightness', 'resolution',
       '120hz', 'colors', 'colour', 'touchscreen', 'bezel', 'panel',
-      'डिस्प्ले', 'स्क्रीन', 'డిస్‌ప్లే', 'స్క్రీన్', 'டிஸ்ப்ளே', 'திரை', 'ಡಿಸ್ಪ್ಲೇ', 'സ്ക്രീൻ',
-      'ডিসপ্লে', 'اسکرین', 'ڈسپلے',
+      'डिस्प्ले', 'स्क्रीन', 'డిస్‌ప్లే', 'డిస్ప్లే', 'స్క్రీన్', 'டிஸ்ப்ளே', 'திரை', 'ಡಿಸ್ಪ್ಲೇ', 'ಡಿಸ್‌ಪ್ಲೇ',
+      'സ്ക്രീൻ', 'ഡിസ്‌പ്ലേ', 'ഡിസ്പ്ലേ', 'ডিসপ্লে', 'اسکرین', 'ڈسپلے',
     ],
   },
   {
@@ -250,7 +336,8 @@ const ASPECT_TAXONOMY: AspectDef[] = [
     keywords: [
       'camera', 'photo', 'photos', 'picture', 'pictures', 'video', 'selfie', 'night mode',
       'zoom', 'lens', 'portrait', 'image quality', 'shutter',
-      'कैमरा', 'कॅमेरा', 'కెమెరా', 'கேமரா', 'ಕ್ಯಾಮೆರಾ', 'ക്യാമറ', 'ক্যামেরা', 'کیمرہ',
+      'कैमरा', 'कॅमेरा', 'तस्वीरें', 'కెమెరా', 'ఫోటో', 'கேமரா', 'புகைப்படம்', 'ಕ್ಯಾಮೆರಾ', 'ക്യാമറ',
+      'ক্যামেরা', 'کیمرہ',
     ],
   },
   {
@@ -258,24 +345,28 @@ const ASPECT_TAXONOMY: AspectDef[] = [
     domain: 'electronics',
     keywords: [
       'charging', 'charger', 'fast charging', 'charge', 'adapter', 'wireless charging',
-      'usb-c', 'power brick', 'चार्जिंग', 'चार्जर', 'ఛార్జింగ్', 'சார்ஜிங்', 'ಚಾರ್ಜಿಂಗ್', 'ചാർജിംഗ്',
+      'usb-c', 'power brick',
+      'चार्जिंग', 'चार्जर', 'ఛార్జింగ్', 'ఛార్జర్', 'చార్జింగ్', 'చార్జర్', 'చార్జ్',
+      'சார்ஜிங்', 'சார்ஜர்', 'ಚಾರ್ಜಿಂಗ್', 'ಚಾರ್ಜರ್', 'ചാർജിംഗ്', 'ചാർജർ', 'ചാർജ്',
     ],
   },
   {
     aspect: 'Heating',
     domain: 'electronics',
     keywords: [
-      'heating', 'overheating', 'overheat', 'gets hot', 'thermal', 'warm', 'heat',
-      'हीटिंग', 'गर्म', 'వేడి', 'சூடு', 'ಬಿಸಿ', 'ചൂട്',
+      'heating', 'overheating', 'overheat', 'gets hot', 'heats up', 'heats', 'thermal', 'warm', 'heat',
+      'हीटिंग', 'गर्म', 'వేడి', 'వేడెక్కుతోంది', 'వేడెక్కు', 'சூடு', 'சூடாகுது', 'சூடாகிறது',
+      'ಬಿಸಿ', 'ಬಿಸಿಯಾಗುತ್ತದೆ', 'ചൂട്', 'ചൂടാകുന്നു', 'ചൂടാവുന്നു',
     ],
   },
   {
     aspect: 'Performance',
     domain: 'electronics',
     keywords: [
-      'performance', 'speed', 'fast', 'processor', 'chipset', 'ram', 'lag', 'lagging',
-      'hang', 'hanging', 'smooth', 'multitasking', 'gaming', 'fps', 'snappy', 'boot',
-      'परफॉरमेंस', 'प्रदर्शन', 'स्पीड', 'పనితీరు', 'స్పీడ్', 'செயல்திறன்', 'வேகம்', 'ಕಾರ್ಯಕ್ಷಮತೆ', 'പ്രകടനം',
+      'performance', 'speed', 'processor', 'chipset', 'ram', 'lag', 'lags', 'lagging', 'laggy',
+      'hang', 'hangs', 'hanging', 'freezes', 'freeze', 'multitasking', 'gaming', 'fps', 'snappy', 'boot',
+      'परफॉरमेंस', 'प्रदर्शन', 'स्पीड', 'పనితీరు', 'స్పీడ్', 'செயல்திறன்', 'வேகம்',
+      'ಕಾರ್ಯಕ್ಷಮತೆ', 'ಪ್ರದರ್ಶನ', 'പ്രകടനം', 'സ്പീഡ്', 'പേർഫോമൻസ്',
     ],
   },
   {
@@ -283,18 +374,22 @@ const ASPECT_TAXONOMY: AspectDef[] = [
     domain: 'electronics',
     keywords: [
       'sound', 'audio', 'speaker', 'speakers', 'bass', 'volume', 'mic', 'microphone',
-      'sound quality', 'anc', 'noise cancellation', 'earbuds', 'call quality',
-      'आवाज़', 'साउंड', 'स्पीकर', 'సౌండ్', 'స్పీకర్', 'ஒலி', 'ಧ್ವನಿ', 'ശബ്ദം', 'শব্দ',
+      'sound quality', 'anc', 'noise cancellation', 'earbuds', 'call quality', 'fan noise',
+      'आवाज़', 'आवाज', 'साउंड', 'स्पीकर', 'बेस', 'पंखा',
+      'సౌండ్', 'స్పీకర్', 'మైక్రోఫోన్', 'మైక్', 'ఆడియో',
+      'ஒலி', 'மைக்ரோஃபோன்', 'ஸ்பீக்கர்', 'ஆடியோ',
+      'ಧ್ವನಿ', 'ಸ್ಪೀಕರ್', 'ಮೈಕ್', 'ശബ്ദം', 'സ്പീക്കർ', 'മൈക്രോഫോൺ', 'শব্দ',
     ],
   },
   {
     aspect: 'Build & Design',
     domain: 'electronics',
     keywords: [
-      'build', 'build quality', 'design', 'look', 'looks', 'material', 'weight', 'heavy',
+      'build', 'build quality', 'design', 'look', 'looks', 'material', 'weight',
       'lightweight', 'compact', 'plastic', 'metal', 'glass', 'durability', 'durable',
-      'sturdy', 'grip', 'finish', 'hinge', 'ergonomic',
-      'डिज़ाइन', 'बिल्ड', 'क्वालिटी', 'డిజైన్', 'నాణ్యత', 'வடிவமைப்பு', 'ವಿನ್ಯಾಸ', 'രൂപകൽപ്പന',
+      'sturdy', 'grip', 'finish', 'hinge', 'ergonomic', 'strap',
+      'डिज़ाइन', 'बिल्ड', 'क्वालिटी', 'డిజైన్', 'నాణ్యత', 'క్వాలిటీ', 'స్ట్రాప్',
+      'வடிவமைப்பு', 'தரம்', 'ವಿನ್ಯಾಸ', 'ಗುಣಮಟ್ಟ', 'രൂപകൽപ്പന', 'നിർമ്മാണം', 'ബിൽഡ്',
     ],
   },
   {
@@ -303,7 +398,8 @@ const ASPECT_TAXONOMY: AspectDef[] = [
     keywords: [
       'software', 'ui', 'os', 'update', 'updates', 'bloatware', 'bug', 'bugs', 'crash',
       'crashes', 'app', 'interface', 'navigation', 'feature', 'features',
-      'सॉफ्टवेयर', 'अपडेट', 'ऐप', 'సాఫ్ట్‌వేర్', 'యాప్', 'மென்பொருள்', 'ಆ್ಯಪ್', 'ആപ്പ്',
+      'सॉफ्टवेयर', 'अपडेट', 'ऐप', 'సాఫ్ట్‌వేర్', 'అప్‌డేట్', 'యాప్',
+      'மென்பொருள்', 'அப்டேட்', 'ஆப்', 'ಸಾಫ್ಟ್‌ವೇರ್', 'ಅಪ್‌ಡೇಟ್', 'ಆ್ಯಪ್', 'സോഫ്റ്റ്‌വെയർ', 'അപ്‌ഡേറ്റ്', 'ആപ്പ്',
     ],
   },
   {
@@ -312,7 +408,7 @@ const ASPECT_TAXONOMY: AspectDef[] = [
     keywords: [
       'bluetooth', 'wifi', 'wi-fi', 'network', 'signal', '5g', '4g', 'pairing',
       'connection', 'connectivity', 'gps', 'hotspot', 'sim',
-      'नेटवर्क', 'वाईफाई', 'కనెక్షన్', 'నెట్‌వర్క్', 'பிணையம்',
+      'नेटवर्क', 'वाईफाई', 'కనెక్షన్', 'నెట్‌వర్క్', 'பிணையம்', 'ನೆಟ್‌ವರ್ಕ್', 'നെറ്റ്‌വർക്ക്',
     ],
   },
   // E-commerce / General Product
@@ -339,7 +435,7 @@ const ASPECT_TAXONOMY: AspectDef[] = [
     domain: 'ecommerce',
     keywords: [
       'packaging', 'package', 'box', 'packed', 'wrapping', 'damaged box', 'seal', 'unboxing',
-      'पैकेजिंग', 'बॉक्स', 'ప్యాకేజింగ్', 'பேக்கேஜிங்', 'ಪ್ಯಾಕೇಜಿಂಗ್', 'പാക്കേജിംഗ്',
+      'पैकेजिंग', 'बॉक्स', 'ప్యాకేజింగ్', 'பேக்கேஜிங்', 'ಪ್ಯಾಕೇಜಿಂಗ್', 'ಬಾಕ್ಸ್', 'പാക്കേജിംഗ്', 'ബോക്സ്',
     ],
   },
   {
@@ -348,7 +444,12 @@ const ASPECT_TAXONOMY: AspectDef[] = [
     keywords: [
       'service', 'customer service', 'support', 'customer support', 'warranty', 'replacement',
       'return', 'returns', 'staff', 'response', 'seller', 'representative', 'helpdesk',
-      'सर्विस', 'सपोर्ट', 'సేవ', 'సపోర్ట్', 'சேவை', 'ಸೇವೆ', 'സേവനം', 'সেবা', 'سروس',
+      'सर्विस', 'सपोर्ट', 'कस्टमर सपोर्ट', 'कस्टमर सर्विस', 'सेवा', 'ग्राहक सेवा',
+      'సేవ', 'సపోర్ట్', 'సర్వీస్', 'కస్టమర్ సర్వీస్', 'కస్టమర్ సపోర్ట్', 'వారంటీ',
+      'சேவை', 'கஸ்டமர் சர்வீஸ்', 'வாடிக்கையாளர் சேவை', 'சப்போர்ட்', 'உத்தரவாதம்',
+      'ಸೇವೆ', 'ಗ್ರಾಹಕ ಸೇವೆ', 'ಕಸ್ಟಮರ್ ಸರ್ವೀಸ್', 'ಸಪೋರ್ಟ್', 'ವಾರಂಟಿ',
+      'സേവനം', 'കസ്റ്റമർ സർവീസ്', 'സപ്പോർട്ട്', 'വാറണ്ടി',
+      'সেবা', 'سروس',
     ],
   },
   // Restaurants / Food
@@ -358,13 +459,16 @@ const ASPECT_TAXONOMY: AspectDef[] = [
     keywords: [
       'food', 'taste', 'tasty', 'flavor', 'flavour', 'dish', 'meal', 'biryani', 'menu',
       'fresh', 'spicy', 'delicious', 'portion', 'serving', 'breakfast', 'dinner', 'lunch',
-      'खाना', 'स्वाद', 'భోజనం', 'రుచి', 'உணவு', 'சுவை', 'ಆಹಾರ', 'ರುಚಿ', 'ഭക്ഷണം',
+      'खाना', 'स्वाद', 'భోజనం', 'ఆహారం', 'రుచి', 'உணவு', 'சுவை', 'ಆಹಾರ', 'ರುಚಿ', 'ഭക്ഷണം', 'രുചി',
     ],
   },
   {
     aspect: 'Ambience',
     domain: 'restaurants',
-    keywords: ['ambience', 'ambiance', 'atmosphere', 'decor', 'music', 'seating', 'interior', 'crowded'],
+    keywords: [
+      'ambience', 'ambiance', 'atmosphere', 'decor', 'music', 'seating', 'interior', 'crowded',
+      'వాతావరణం', 'माहौल', 'சூழல்', 'ವಾತಾವರಣ', 'അന്തരീക്ഷം',
+    ],
   },
   // Hotels & Hospitality
   {
@@ -373,7 +477,7 @@ const ASPECT_TAXONOMY: AspectDef[] = [
     keywords: [
       'clean', 'cleanliness', 'hygiene', 'dirty', 'hygienic', 'bathroom', 'room', 'rooms',
       'bed', 'linen', 'housekeeping', 'smell', 'dust', 'saaf', 'ganda',
-      'सफाई', 'साफ', 'गंदा', 'శుభ్రత', 'గది', 'சுத்தம்', 'ಅಚ್ಚುಕಟ್ಟು', 'വൃത്തി',
+      'सफाई', 'साफ', 'गंदा', 'శుభ్రత', 'గది', 'சுத்தம்', 'ಅಚ್ಚುಕಟ್ಟು', 'ಸ್ವಚ್ಛತೆ', 'വൃത്തി',
     ],
   },
   {
@@ -442,18 +546,25 @@ const POSITIVE_WORDS: Record<string, number> = {
   // Hindi / Hinglish / Marathi
   अच्छा: 0.7, अच्छी: 0.7, अच्छे: 0.7, बढ़िया: 0.85, बेहतरीन: 0.9, शानदार: 0.9,
   उत्कृष्ट: 0.9, संतुष्ट: 0.75, तेज़: 0.65, मस्त: 0.85, लाजवाब: 0.9, छान: 0.8,
-  चांगला: 0.7, चांगली: 0.7, जबरदस्त: 0.88, पसंद: 0.7,
+  चांगला: 0.7, चांगली: 0.7, जबरदस्त: 0.88, पसंद: 0.7, साफ: 0.68, दमदार: 0.82,
   accha: 0.7, achha: 0.7, acha: 0.7, badhiya: 0.85, mast: 0.85, shaandar: 0.9,
   behtareen: 0.9, zabardast: 0.88, wasool: 0.75, badiya: 0.82,
   // Telugu / Te-En
-  బాగుంది: 0.75, బాగున్నాయి: 0.75, అద్భుతం: 0.92, సూపర్: 0.88, ఉత్తమం: 0.9,
-  bagundi: 0.75, bagundhi: 0.75, baagundi: 0.75, adbhutam: 0.9, superga: 0.85,
+  బాగుంది: 0.75, బాగున్నాయి: 0.75, బాగా: 0.72, అద్భుతం: 0.92, అద్భుతంగా: 0.92,
+  సూపర్: 0.88, ఉత్తమం: 0.9, స్పష్టంగా: 0.74, రుచిగా: 0.82, ఆహ్లాదకరంగా: 0.82,
+  మంచిది: 0.72, మంచి: 0.7, వేగంగా: 0.68, ప్రీమియం: 0.72,
+  bagundi: 0.75, bagundhi: 0.75, baagundi: 0.75, adbhutam: 0.9, superga: 0.85, manchidi: 0.72,
   // Tamil
-  நல்ல: 0.7, அருமை: 0.9, சிறப்பு: 0.85, சூப்பர்: 0.88, திருப்தி: 0.75, நன்று: 0.72,
+  நல்ல: 0.7, நன்றாக: 0.75, நன்று: 0.72, அருமை: 0.9, அருமையான: 0.9, சிறப்பு: 0.85,
+  சூப்பர்: 0.88, திருப்தி: 0.75, சுவையாக: 0.82, அழகாக்கியுள்ளது: 0.82, அற்புதம்: 0.9,
   // Kannada
-  ಚೆನ್ನಾಗಿದೆ: 0.75, ಉತ್ತಮ: 0.85, ಅದ್ಭುತ: 0.92, ಸೂಪರ್: 0.88,
+  ಚೆನ್ನಾಗಿದೆ: 0.75, ಚೆನ್ನಾಗಿ: 0.75, ಉತ್ತಮ: 0.85, ಉತ್ತಮವಾಗಿದೆ: 0.85, ಅತ್ಯುತ್ತಮ: 0.95,
+  ಅತ್ಯುತ್ತಮವಾಗಿದೆ: 0.95, ಅದ್ಭುತ: 0.92, ಅದ್ಭುತವಾಗಿದೆ: 0.92, ಸೂಪರ್: 0.88, ಸುಧಾರಿಸಿದೆ: 0.74,
+  ಒಳ್ಳೆಯ: 0.7, ಒಳ್ಳೆಯದು: 0.72, ತೃಪ್ತಿ: 0.78, ಸೊಗಸಾಗಿದೆ: 0.85,
   // Malayalam
-  നല്ലത്: 0.72, മികച്ച: 0.88, മനോഹരം: 0.85,
+  നല്ലത്: 0.72, നല്ല: 0.72, നല്ലതാണ്: 0.75, മികച്ച: 0.88, മികച്ചതാണ്: 0.9,
+  അത്യുഗ്രൻ: 0.92, അടിപൊളി: 0.9, മനോഹരം: 0.85, സൂപ്പർ: 0.88, ഉഗ്രൻ: 0.88,
+  തൃപ്തി: 0.75, വേഗതയുള്ള: 0.72, ഗംഭീരം: 0.9,
   // Bengali
   ভালো: 0.72, দারুণ: 0.88, চমৎকার: 0.88, অসাধারণ: 0.92,
   // Urdu
@@ -479,23 +590,32 @@ const NEGATIVE_WORDS: Record<string, number> = {
   cheap: -0.55, fragile: -0.68, flimsy: -0.72, heavy: -0.45, bulky: -0.5,
   confusing: -0.68, complicated: -0.62, scam: -0.98, fake: -0.95, hate: -0.9,
   regret: -0.85, waste: -0.88, terrible_emoji: -0.82, fear_emoji: -0.55,
-  // Multi-word negative idioms handled before token lookup as well
-  unreliable: -0.8, uncomfortable: -0.72, pathetic_: -0.9, sucks: -0.9,
+  unreliable: -0.8, uncomfortable: -0.72, sucks: -0.9, issue: -0.52, issues: -0.55,
+  problem: -0.62, problems: -0.65, dies: -0.78, dying: -0.78,
   // Hindi / Hinglish / Marathi
   खराब: -0.82, घटिया: -0.9, बेकार: -0.88, बकवास: -0.92, धीमा: -0.72,
-  गंदा: -0.82, टूटा: -0.85, निराश: -0.82, गुस्सा: -0.85, महंगा: -0.62,
-  देरी: -0.68, समस्या: -0.62,
+  गंदा: -0.82, टूटा: -0.85, निराश: -0.82, निराशाजनक: -0.88, गुस्सा: -0.85,
+  महंगा: -0.62, देरी: -0.68, समस्या: -0.68, दिक्कत: -0.68, हैंग: -0.78,
+  कम: -0.42, खत्म: -0.65, बेड: -0.72, कमजोर: -0.7,
   kharab: -0.82, bekar: -0.88, bakwas: -0.92, ghatiya: -0.9, dhima: -0.7,
   ganda: -0.82, mehnga: -0.6, pareshan: -0.75,
   // Telugu / Te-En
-  చెత్త: -0.9, బాగాలేదు: -0.8, బాలేదు: -0.78, నిరాశ: -0.82, నెమ్మదిగా: -0.7,
-  baledu: -0.78, baledhu: -0.78, chetta: -0.9, ledhu: -0.35,
+  చెత్త: -0.9, చెడ్డ: -0.85, చెడ్డగా: -0.85, బాగాలేదు: -0.8, బాలేదు: -0.78,
+  నిరాశ: -0.82, నెమ్మదిగా: -0.72, దారుణంగా: -0.92, దారుణం: -0.92,
+  నాసిరకంగా: -0.86, నాసిరకం: -0.86, సమస్య: -0.68, డ్రైన్: -0.75, వేడెక్కుతోంది: -0.84,
+  ఎక్కువ: -0.45,
+  baledu: -0.78, baledhu: -0.78, chetta: -0.9, chedda: -0.85, cheddaga: -0.85, ledhu: -0.35,
   // Tamil
-  மோசம்: -0.88, மோசமான: -0.88, வீண்: -0.85, மெதுவான: -0.7, ஏமாற்றம்: -0.82,
+  மோசம்: -0.88, மோசமான: -0.88, மோசமாக: -0.88, வீண்: -0.85, மெதுவான: -0.72,
+  ஏமாற்றம்: -0.82, ஏமாற்றமளிக்கும்: -0.85, குறைகிறது: -0.62, சூடாகுது: -0.8,
+  சூடாகிறது: -0.8, அதிகம்: -0.42, பிரச்சனை: -0.72,
   // Kannada
-  ಕೆಟ್ಟ: -0.85, ಕಳಪೆ: -0.82, ನಿರಾಶೆ: -0.8,
+  ಕೆಟ್ಟ: -0.85, ಕೆಟ್ಟದಾಗಿದೆ: -0.88, ಕಳಪೆ: -0.84, ಕಳಪೆಯಾಗಿದೆ: -0.86, ನಿರಾಶೆ: -0.82,
+  ಖಾಲಿಯಾಗುತ್ತದೆ: -0.78, ನಿಧಾನ: -0.72, ತಿರಸ್ಕರಿಸಿದರು: -0.8, ನೀಡಿಲ್ಲ: -0.7,
+  ಸಮಸ್ಯೆ: -0.7, ದುಬಾರಿ: -0.62,
   // Malayalam
-  മോശം: -0.85, നിരാശ: -0.82,
+  മോശം: -0.85, മോശമാണ്: -0.86, നിരാശ: -0.82, സാവധാനം: -0.74, സാവധാനത്തിലാണ്: -0.76,
+  ചൂടാകുന്നു: -0.82, തീരുന്നു: -0.72, നിൽക്കുന്നില്ല: -0.78, പ്രശ്നം: -0.7, വിലക്കൂടുതൽ: -0.65,
   // Bengali
   খারাপ: -0.82, বাজে: -0.85, হতাশ: -0.8,
   // Urdu
@@ -523,94 +643,223 @@ const INTENSIFIERS: Record<string, number> = {
   absolutely: 1.4, totally: 1.3, completely: 1.3, quite: 1.12, highly: 1.3,
   so: 1.2, too: 1.2, way: 1.2, pretty: 1.1, awfully: 1.35, horribly: 1.4,
   terribly: 1.4, exceptionally: 1.45, remarkably: 1.35,
-  बहुत: 1.3, बेहद: 1.4, काफी: 1.15, చాలా: 1.3, மிகவும்: 1.3, ತುಂಬಾ: 1.3,
-  വളരെ: 1.3, খুব: 1.3, بہت: 1.3, bahut: 1.3, bohot: 1.3, chala: 1.3,
+  बहुत: 1.3, बेहद: 1.4, काफी: 1.15, చాలా: 1.3, மிகவும்: 1.3, மிக: 1.3, மிகச்: 1.3,
+  ತುಂಬಾ: 1.3, വളരെ: 1.3, খুব: 1.3, بہت: 1.3, bahut: 1.3, bohot: 1.3, chala: 1.3,
+  romba: 1.3, tumba: 1.3, valare: 1.3,
 };
 
 const DIMINISHERS: Record<string, number> = {
   slightly: 0.65, somewhat: 0.7, bit: 0.7, little: 0.7, mildly: 0.65,
-  partially: 0.65, kind: 0.75, barely: 0.55,
+  partially: 0.65, kind: 0.75, barely: 0.55, थोड़ा: 0.7, సற்று: 0.7, சற்று: 0.7,
 };
 
-// Multi-word phrase overrides (checked inside each clause before token scoring)
+// Multi-word phrase overrides (scored BEFORE single words, longest-first!)
 const PHRASE_SENTIMENTS: Array<{ phrase: string; score: number; polarity: AspectSentimentLabel }> = [
+  // Negative failure / drain / heating / hang phrases
+  { phrase: 'drains way too fast', score: -0.9, polarity: 'negative' },
+  { phrase: 'drains too fast', score: -0.88, polarity: 'negative' },
+  { phrase: 'drains very fast', score: -0.88, polarity: 'negative' },
+  { phrase: 'drains so fast', score: -0.86, polarity: 'negative' },
+  { phrase: 'drains fast', score: -0.85, polarity: 'negative' },
+  { phrase: 'drains quickly', score: -0.85, polarity: 'negative' },
+  { phrase: 'drains rapidly', score: -0.85, polarity: 'negative' },
+  { phrase: 'drain fast', score: -0.84, polarity: 'negative' },
+  { phrase: 'dies too fast', score: -0.88, polarity: 'negative' },
+  { phrase: 'dies quickly', score: -0.86, polarity: 'negative' },
+  { phrase: 'dies fast', score: -0.85, polarity: 'negative' },
+  { phrase: 'runs out quickly', score: -0.82, polarity: 'negative' },
+  { phrase: 'runs out fast', score: -0.82, polarity: 'negative' },
+  { phrase: 'hangs a lot', score: -0.86, polarity: 'negative' },
+  { phrase: 'lags a lot', score: -0.84, polarity: 'negative' },
+  { phrase: 'freezes a lot', score: -0.84, polarity: 'negative' },
+  { phrase: 'crashes a lot', score: -0.86, polarity: 'negative' },
+  { phrase: 'heats up quickly', score: -0.84, polarity: 'negative' },
+  { phrase: 'heats up fast', score: -0.84, polarity: 'negative' },
+  { phrase: 'heats up', score: -0.78, polarity: 'negative' },
+  { phrase: 'gets very hot', score: -0.85, polarity: 'negative' },
+  { phrase: 'gets too hot', score: -0.86, polarity: 'negative' },
+  { phrase: 'gets hot', score: -0.78, polarity: 'negative' },
+  { phrase: 'charges slowly', score: -0.78, polarity: 'negative' },
+  { phrase: 'charges very slow', score: -0.82, polarity: 'negative' },
+  { phrase: 'very slow', score: -0.82, polarity: 'negative' },
+  { phrase: 'too slow', score: -0.8, polarity: 'negative' },
   { phrase: 'not worth', score: -0.82, polarity: 'negative' },
   { phrase: 'waste of money', score: -0.92, polarity: 'negative' },
-  { phrase: 'value for money', score: 0.85, polarity: 'positive' },
   { phrase: 'stopped working', score: -0.9, polarity: 'negative' },
   { phrase: 'does not work', score: -0.88, polarity: 'negative' },
   { phrase: "doesn't work", score: -0.88, polarity: 'negative' },
   { phrase: 'did not last', score: -0.8, polarity: 'negative' },
   { phrase: "didn't last", score: -0.8, polarity: 'negative' },
-  { phrase: 'drains fast', score: -0.85, polarity: 'negative' },
-  { phrase: 'drains quickly', score: -0.85, polarity: 'negative' },
-  { phrase: 'nothing special', score: 0.0, polarity: 'neutral' },
-  { phrase: 'could be better', score: -0.25, polarity: 'neutral' },
-  { phrase: 'not bad', score: 0.32, polarity: 'positive' },
   { phrase: 'not good', score: -0.68, polarity: 'negative' },
-  { phrase: 'not great', score: -0.5, polarity: 'negative' },
-  { phrase: 'no issues', score: 0.65, polarity: 'positive' },
-  { phrase: 'no problem', score: 0.62, polarity: 'positive' },
+  { phrase: 'not great', score: -0.55, polarity: 'negative' },
+  { phrase: 'not fast', score: -0.62, polarity: 'negative' },
+  { phrase: 'no solution', score: -0.78, polarity: 'negative' },
+  { phrase: 'could be better', score: -0.25, polarity: 'neutral' },
+  { phrase: 'nothing special', score: 0.0, polarity: 'neutral' },
+  // Positive phrases
+  { phrase: 'value for money', score: 0.85, polarity: 'positive' },
+  { phrase: 'not bad', score: 0.45, polarity: 'positive' },
+  { phrase: 'no issues', score: 0.68, polarity: 'positive' },
+  { phrase: 'no problem', score: 0.65, polarity: 'positive' },
   { phrase: 'zero lag', score: 0.82, polarity: 'positive' },
-  { phrase: 'gets very hot', score: -0.85, polarity: 'negative' },
-  { phrase: 'gets hot', score: -0.78, polarity: 'negative' },
-  { phrase: 'heats up', score: -0.72, polarity: 'negative' },
   { phrase: 'lasts all day', score: 0.85, polarity: 'positive' },
-  { phrase: 'on time', score: 0.72, polarity: 'positive' },
-  { phrase: 'very slow', score: -0.82, polarity: 'negative' },
   { phrase: 'crystal clear', score: 0.88, polarity: 'positive' },
   { phrase: 'easy to use', score: 0.78, polarity: 'positive' },
   { phrase: 'worth every penny', score: 0.92, polarity: 'positive' },
+  { phrase: 'on time', score: 0.72, polarity: 'positive' },
+  { phrase: 'fast charging', score: 0.76, polarity: 'positive' },
   { phrase: 'paisa wasool', score: 0.86, polarity: 'positive' },
   { phrase: 'bahut accha', score: 0.85, polarity: 'positive' },
   { phrase: 'bahut kharab', score: -0.88, polarity: 'negative' },
   { phrase: 'chala bagundi', score: 0.88, polarity: 'positive' },
   { phrase: 'chala baledu', score: -0.85, polarity: 'negative' },
+  // Hindi aspect-aware phrases
+  { phrase: 'जल्दी खत्म हो जाती', score: -0.86, polarity: 'negative' },
+  { phrase: 'जल्दी खत्म हो जाता', score: -0.86, polarity: 'negative' },
+  { phrase: 'जल्दी खत्म', score: -0.84, polarity: 'negative' },
+  { phrase: 'खत्म हो जाती', score: -0.78, polarity: 'negative' },
+  { phrase: 'खत्म हो जाता', score: -0.78, polarity: 'negative' },
+  { phrase: 'आधा दिन भी नहीं चलता', score: -0.88, polarity: 'negative' },
+  { phrase: 'कोई समाधान नहीं', score: -0.82, polarity: 'negative' },
+  { phrase: 'बहुत आवाज करता', score: -0.72, polarity: 'negative' },
+  { phrase: 'थोड़ा कम है', score: -0.55, polarity: 'negative' },
+  { phrase: 'बहुत खराब', score: -0.88, polarity: 'negative' },
+  { phrase: 'बहुत निराशाजनक', score: -0.9, polarity: 'negative' },
+  { phrase: 'बहुत ज्यादा', score: -0.55, polarity: 'negative' },
+  { phrase: 'बहुत शानदार', score: 0.92, polarity: 'positive' },
+  { phrase: 'बहुत बेहतरीन', score: 0.92, polarity: 'positive' },
+  { phrase: 'बहुत अच्छा', score: 0.85, polarity: 'positive' },
+  { phrase: 'बहुत अच्छी', score: 0.85, polarity: 'positive' },
+  { phrase: 'बहुत साफ', score: 0.78, polarity: 'positive' },
+  { phrase: 'बहुत दमदार', score: 0.86, polarity: 'positive' },
+  // Telugu aspect-aware phrases
+  { phrase: 'త్వరగా డ్రైన్ అవుతోంది', score: -0.88, polarity: 'negative' },
+  { phrase: 'త్వరగా డ్రైన్', score: -0.85, polarity: 'negative' },
+  { phrase: 'చాలా చెడ్డగా ఉంది', score: -0.9, polarity: 'negative' },
+  { phrase: 'చాలా చెడ్డగా', score: -0.88, polarity: 'negative' },
+  { phrase: 'చాలా ఎక్కువ', score: -0.6, polarity: 'negative' },
+  { phrase: 'దారుణంగా పెరిగింది', score: -0.92, polarity: 'negative' },
+  { phrase: 'అద్భుతంగా ఉంది', score: 0.92, polarity: 'positive' },
+  { phrase: 'చాలా బాగుంది', score: 0.88, polarity: 'positive' },
+  { phrase: 'చాలా స్పష్టంగా', score: 0.8, polarity: 'positive' },
+  { phrase: 'చాలా రుచిగా', score: 0.86, polarity: 'positive' },
+  { phrase: 'చాలా ఆహ్లాదకరంగా', score: 0.86, polarity: 'positive' },
+  // Tamil aspect-aware phrases
+  { phrase: 'மிக வேகமாக குறைகிறது', score: -0.88, polarity: 'negative' },
+  { phrase: 'வேகமாக குறைகிறது', score: -0.84, polarity: 'negative' },
+  { phrase: 'அரை நாள் கூட நீடிக்கவில்லை', score: -0.88, polarity: 'negative' },
+  { phrase: 'மிக மோசமாக', score: -0.9, polarity: 'negative' },
+  { phrase: 'மிக மோசம்', score: -0.9, polarity: 'negative' },
+  { phrase: 'நன்றாக உள்ளது', score: 0.8, polarity: 'positive' },
+  { phrase: 'மிகச் சுவையாக', score: 0.86, polarity: 'positive' },
+  { phrase: 'சற்று அதிகம்', score: -0.52, polarity: 'negative' },
+  // Kannada aspect-aware phrases
+  { phrase: 'ಬೇಗನೆ ಖಾಲಿಯಾಗುತ್ತದೆ', score: -0.86, polarity: 'negative' },
+  { phrase: 'ತುಂಬಾ ಕೆಟ್ಟದಾಗಿದೆ', score: -0.92, polarity: 'negative' },
+  { phrase: 'ತುಂಬಾ ಕಳಪೆಯಾಗಿದೆ', score: -0.9, polarity: 'negative' },
+  { phrase: 'ಉತ್ತಮವಾಗಿರಬೇಕಿತ್ತು', score: -0.55, polarity: 'negative' },
+  { phrase: 'ಬಾಕ್ಸ್‌ನಲ್ಲಿ ನೀಡಿಲ್ಲ', score: -0.65, polarity: 'negative' },
+  { phrase: 'ಅತ್ಯುತ್ತಮವಾಗಿದೆ', score: 0.94, polarity: 'positive' },
+  { phrase: 'ಅದ್ಭುತವಾಗಿದೆ', score: 0.92, polarity: 'positive' },
+  // Malayalam aspect-aware phrases
+  { phrase: 'വേഗത്തിൽ തീരുന്നു', score: -0.86, polarity: 'negative' },
+  { phrase: 'ചാർജ് നിൽക്കുന്നില്ല', score: -0.85, polarity: 'negative' },
+  { phrase: 'വളരെ സാവധാനത്തിലാണ്', score: -0.86, polarity: 'negative' },
+  { phrase: 'പെട്ടെന്ന് ചൂടാകുന്നു', score: -0.86, polarity: 'negative' },
+  { phrase: 'മികച്ചതാണ്', score: 0.88, polarity: 'positive' },
+  { phrase: 'നല്ലതാണ്', score: 0.78, polarity: 'positive' },
 ];
 
 // ---------------------------------------------------------------------------
-// 5. Emotion Lexicon (11 Target Emotions + Unknown)
+// 5. Emotion Lexicon (11 Target Emotions + Unknown, expanded multilingual)
 // ---------------------------------------------------------------------------
 const EMOTION_LEXICON: Record<Exclude<EmotionLabel, 'Unknown'>, string[]> = {
   Satisfaction: [
     'satisfied', 'worth', 'solid', 'reliable', 'value', 'meets expectations', 'good',
-    'decent', 'comfortable', 'works well', 'no issues', 'smooth', 'happy with',
-    'संतुष्ट', 'సంతృప్తి', 'திருப்தி', 'ತೃಪ್ತಿ', 'ಸರಿ', 'సంతుష్టి', 'सही', 'wasool',
+    'decent', 'comfortable', 'works well', 'no issues', 'no problem', 'smooth', 'happy with',
+    'crisp', 'clear', 'bright', 'nice', 'clean', 'sharp', 'responsive', 'fast charging',
+    'lasts all day', 'on time', 'well built', 'sturdy', 'affordable', 'reasonable', 'fresh',
+    'accurate', 'pristine', 'secure', 'effortless', 'rapid', 'polite', 'attentive', 'cozy',
+    'prompt', 'helpful', 'spacious', 'quiet', 'efficient', 'useful', 'neat', 'tidy', 'will visit again',
+    'संतुष्ट', 'अच्छा', 'अच्छी', 'साफ', 'पैसा वसूल', 'सही', 'सुरक्षित', 'समय पर', 'प्रीमियम', 'हल्का', 'wasool', 'accha', 'badhiya',
+    'సంతృప్తి', 'బాగుంది', 'స్పష్టంగా', 'మంచిది', 'bagundi',
+    'திருப்தி', 'நல்ல', 'நன்றாக', 'நன்று', 'சிறப்பு',
+    'ತೃಪ್ತಿ', 'ಚೆನ್ನಾಗಿದೆ', 'ಸುಧಾರಿಸಿದೆ', 'ಸರಿ', 'ಒಳ್ಳೆಯ',
+    'തൃപ്തി', 'നല്ലത്', 'നല്ലതാണ്', 'നല്ല',
+    'সন্তুষ্ট', 'ভালো', 'مطمئن', 'اچھا',
   ],
   Happiness: [
-    'happy', 'glad', 'pleased', 'delighted', 'love', 'loved', 'wonderful', 'great',
-    'fantastic', 'awesome', 'joy', 'smile', 'excellent_emoji', 'khush',
-    'खुश', 'आनंद', 'సంతోషం', 'மகிழ்ச்சி', 'ಖುಷಿ', 'സന്തോഷം', 'খুশি', 'خوش',
+    'happy', 'glad', 'pleased', 'delighted', 'love', 'loved', 'loving', 'wonderful', 'great',
+    'fantastic', 'awesome', 'joy', 'smile', 'delicious', 'tasty', 'gorgeous', 'impressed',
+    'impressive', 'enjoyed', 'enjoy', 'best', 'romantic', 'warm', 'welcoming', 'excellent_emoji', 'khush',
+    'खुश', 'आनंद', 'पसंद', 'बढ़िया', 'बेहतरीन', 'दमदार', 'स्वादिष्ट', 'जीवंत',
+    'సంతోషం', 'రుచిగా', 'ఆహ్లాదకరంగా',
+    'மகிழ்ச்சி', 'சுவையாக', 'அழகாக்கியுள்ளது',
+    'ಖುಷಿ', 'ಸೊಗಸಾಗಿದೆ',
+    'സന്തോഷം', 'മനോഹരം', 'രുചികരം',
+    'খুশি', 'خوش',
   ],
   Excitement: [
     'amazing', 'excited', 'stunning', 'incredible', 'unbelievable', 'wow', 'blown away',
     'brilliant', 'superb', 'outstanding', 'mind blowing', 'must buy', 'phenomenal',
-    'शानदार', 'लाजवाब', 'अद्भुत', 'అద్భుతం', 'అసாதாரణ', 'அருமை', 'ಅದ್ಭುತ', 'দারুণ', 'zabardast',
+    'fabulous', 'exceptional', 'extraordinary', 'top notch', 'super', 'mast',
+    'spectacular', 'impeccable', 'lightning fast', 'flawless', 'perfect', 'gorgeous',
+    'शानदार', 'लाजवाब', 'अद्भुत', 'जबरदस्त', 'मस्त', 'zabardast',
+    'అద్భుతం', 'అద్భుతంగా', 'సూపర్', 'ఉత్తమం', 'అసாதாரణ', 'అదిరిపోయింది', 'adbhutam',
+    'அருமை', 'அருமையான', 'சூப்பர்', 'அற்புதம்',
+    'ಅದ್ಭುತ', 'ಅದ್ಭುತವಾಗಿದೆ', 'ಅತ್ಯುತ್ತಮ', 'ಅತ್ಯುತ್ತಮವಾಗಿದೆ', 'ಸೂಪರ್',
+    'അത്യുഗ്രൻ', 'അടിപൊളി', 'മികച്ച', 'മികച്ചതാണ്', 'ഗംഭീരം', 'സൂപ്പർ',
+    'দারুণ', 'চমৎকার', 'بہترین', 'شاندار',
   ],
   Trust: [
     'trust', 'trusted', 'reliable', 'durable', 'genuine', 'authentic', 'recommend',
     'recommended', 'faithful', 'sturdy', 'warranty', 'dependable', 'consistent',
-    'भरोसा', 'विश्वास', 'నమ్మకం', 'நம்பிக்கை', 'ನಂಬಿಕೆ', 'വിശ്വാസം', 'বিশ্বাস', 'اعتماد',
+    'quality is great', 'build quality', 'original', 'solid build',
+    'भरोसा', 'विश्वास', 'అసలు', 'నమ్మకం', 'நம்பிக்கை', 'ನಂಬಿಕೆ', 'വിശ്വാസം', 'বিশ্বাস', 'اعتماد',
   ],
   Frustration: [
     'frustrating', 'frustrated', 'annoying', 'annoyed', 'irritating', 'drain', 'drains',
-    'draining', 'lag', 'lagging', 'hang', 'hanging', 'keeps crashing', 'bug', 'bugs',
-    'delay', 'delayed', 'stuck', 'heating', 'overheating', 'wait', 'waiting',
-    'परेशान', 'झंझट', 'విసుగు', 'சலிப்பு', 'ಕಿರಿಕಿರಿ', 'വിരസത', 'বিরক্ত', 'pareshan',
+    'draining', 'drains fast', 'drains too fast', 'lag', 'lagging', 'laggy', 'hang', 'hangs',
+    'hanging', 'crash', 'crashes', 'crashed', 'keeps crashing', 'freeze', 'freezes', 'bug',
+    'bugs', 'buggy', 'delay', 'delayed', 'late', 'stuck', 'heating', 'overheating', 'overheat',
+    'gets hot', 'heats up', 'slow', 'sluggish', 'wait', 'waiting', 'noise', 'noisy',
+    'problem', 'issue', 'issues', 'stops working', 'stopped working',
+    'restarting', 'drops', 'disconnects', 'leaking', 'cramped', 'took nearly', 'took too long',
+    'परेशान', 'झंझट', 'समस्या', 'हैंग', 'धीमा', 'धीमी', 'देरी', 'जल्दी खत्म', 'आवाज', 'खामियां', 'pareshan',
+    'విసుగు', 'సమస్య', 'డ్రైన్', 'వేడెక్కుతోంది', 'నెమ్మదిగా',
+    'சலிப்பு', 'குறைகிறது', 'சூடாகுது', 'பிரச்சனை', 'மெதுவான',
+    'ಕಿರಿಕಿರಿ', 'ಖಾಲಿಯಾಗುತ್ತದೆ', 'ಸಮಸ್ಯೆ', 'ನಿಧಾನ',
+    'വിരസത', 'തീരുന്നു', 'ചൂടാകുന്നു', 'നിൽക്കുന്നില്ല', 'സാവധാനത്തിലാണ്', 'പ്രശ്നം',
+    'বিরক্ত', 'پریشان',
   ],
   Anger: [
     'angry', 'furious', 'outraged', 'horrible', 'terrible', 'pathetic', 'scam', 'fraud',
-    'fake', 'garbage', 'trash', 'worst', 'hate', 'rude', 'unacceptable', 'cheated',
-    'terrible_emoji', 'गुस्सा', 'बकवास', 'घटिया', 'కోపం', 'చెత్త', 'கோபம்', 'ಕೋಪ', 'ദേഷ്യം', 'রাগ', 'غصہ',
+    'fake', 'garbage', 'trash', 'junk', 'worst', 'hate', 'rude', 'unacceptable', 'cheated',
+    'unhelpful', 'rejected', 'denied', 'awful', 'sucks', 'disgusting', 'gross', 'filthy',
+    'ignored', 'refused', 'unhygienic', 'dirty', 'stale', 'hair in', 'terrible_emoji',
+    'गुस्सा', 'बकवास', 'घटिया', 'खराब', 'बेकार', 'कोई समाधान नहीं',
+    'కోపం', 'చెత్త', 'చెడ్డగా', 'దారుణంగా', 'నాసిరకంగా',
+    'கோபம்', 'மோசம்', 'மோசமாக', 'மோசமான', 'வீண்',
+    'ಕೋಪ', 'ಕೆಟ್ಟ', 'ಕೆಟ್ಟದಾಗಿದೆ', 'ಕಳಪೆ', 'ಕಳಪೆಯಾಗಿದೆ', 'ತಿರಸ್ಕರಿಸಿದರು',
+    'ദേഷ്യം', 'മോശം', 'മോശമാണ്',
+    'রাগ', 'খারাপ', 'বাজে', 'غصہ', 'خراب',
   ],
   Disappointment: [
     'disappointed', 'disappointing', 'disappointment', 'expected better', 'not worth',
-    'letdown', 'let down', 'regret', 'poor', 'underwhelming', 'overpriced', 'bad',
-    'waste of money', 'निराश', 'निराशाजनक', 'నిరాశ', 'ஏமாற்றம்', 'ನಿರಾಶೆ', 'നിരാശ', 'হতাশ', 'مایوس',
+    'letdown', 'let down', 'regret', 'poor', 'underwhelming', 'overpriced', 'expensive',
+    'bad', 'weak', 'waste of money', 'mediocre', 'not good', 'not great', 'fails', 'failed',
+    'broken', 'defective', 'faulty', 'damaged', 'bloatware', 'not included', 'missing',
+    'lack', 'lacks', 'could be improved', 'needs improvement', 'subpar', 'below average',
+    'निराश', 'निराशाजनक', 'महंगा', 'कम है', 'खराब',
+    'నిరాశ', 'బాలేదు', 'బాగాలేదు', 'ఎక్కువ', 'ధర', 'డ్యామేజ్', 'baledu',
+    'ஏமாற்றம்', 'ஏமாற்றமளிக்கும்', 'அதிகம்', 'நீடிக்கவில்லை',
+    'ನಿರಾಶೆ', 'ಉತ್ತಮವಾಗಿರಬೇಕಿತ್ತು', 'ನೀಡಿಲ್ಲ', 'ದುಬಾರಿ',
+    'നിരാശ', 'വിലക്കൂടുതൽ',
+    'হতাশ', 'مایوس',
   ],
   Sadness: [
     'sad', 'unhappy', 'sorry', 'upset', 'heartbroken', 'unfortunately', 'depressing',
-    'miserable', 'broke', 'दुखी', 'దుఃఖం', 'வருத்தம்', 'ದುಃಖ', 'ദുഃഖം', 'দুঃখিত',
+    'miserable', 'broke', 'dead', 'stopped', 'दुखी', 'దుఃఖం', 'வருத்தம்', 'ದುಃಖ', 'ദുഃഖം', 'দুঃখিত',
   ],
   Confusion: [
     'confused', 'confusing', 'complicated', 'unclear', 'hard to understand', 'weird',
@@ -623,25 +872,72 @@ const EMOTION_LEXICON: Record<Exclude<EmotionLabel, 'Unknown'>, string[]> = {
     'डर', 'खतरा', 'భయం', 'பயம்', 'ಭಯ', 'ഭയം', 'ভয়', 'خوف',
   ],
   Indifference: [
-    'average', 'okay', 'ok', 'meh', 'ordinary', 'nothing special', 'mediocre', 'fine',
-    'passable', 'alright', 'so-so', 'normal', 'standard', 'average_emoji',
-    'सामान्य', 'औसत', 'ঠিক', 'సాధారణం', 'சாதாரணம்', 'ಸಾಧಾರಣ', 'സാധാരണ', 'parledu',
+    'average', 'okay', 'ok', 'meh', 'ordinary', 'nothing special', 'fine',
+    'passable', 'alright', 'so-so', 'normal', 'standard', 'acceptable', 'average_emoji',
+    'सामान्य', 'औसत', 'ঠিক', 'సాధారణం', 'சாதாரணம்', 'பரவாயில்லை', 'ಸಾಧಾರಣ', 'സാധാരണ', 'parledu',
   ],
 };
 
 // ---------------------------------------------------------------------------
-// 6. Clause Segmentation (Preserves contrast boundaries!)
+// Merge 7 international language packs (es, fr, de, pt, ar, zh, ja)
 // ---------------------------------------------------------------------------
-const CLAUSE_SPLIT_RE =
-  /(?<=[.!?।;\n])|\s*(?:,\s*(?=(?:but|however|although|though|yet|whereas|while|except|still|unfortunately|and\s+(?:the|my|its|it|their|battery|camera|display|screen|sound|charging|heating|delivery|price|service|quality|food|room|build|software|performance)\b))|\s+(?:लेकिन|परंतु|मगर|కానీ|ఆనాల్|ಆದರೆ|പക്ഷേ|কিন্তু|لیکن)\s+|\s+\b(?:but|however|although|though|yet|whereas|except|lekin|magar|parantu|kaani|kani|kintu|aanaal|pakshe|aadare)\b\s*|\s+\band\s+(?=(?:the|my|its|battery|camera|display|screen|sound|charging|heating|delivery|price|service|quality|food|room|build|software|performance)\b))/i;
+for (const def of ASPECT_TAXONOMY) {
+  const extraKws = getInternationalAspectKeywords(def.aspect);
+  if (extraKws.length > 0) {
+    const existing = new Set(def.keywords.map((k) => k.toLowerCase()));
+    for (const kw of extraKws) {
+      if (!existing.has(kw.toLowerCase())) {
+        def.keywords.push(kw);
+        existing.add(kw.toLowerCase());
+      }
+    }
+  }
+}
+Object.assign(POSITIVE_WORDS, getAllInternationalPositiveWords());
+Object.assign(NEGATIVE_WORDS, getAllInternationalNegativeWords());
+for (const w of getAllInternationalNeutralWords()) NEUTRAL_WORDS.add(w);
+for (const w of getAllInternationalNegations()) NEGATION_WORDS.add(w);
+const POST_NEGATION_SET = new Set([
+  'nahi', 'nhi', 'नहीं', 'नाही', 'ledhu', 'ledu', 'లేదు', 'இல்லை', 'ಇಲ್ಲ', 'ना', 'নয়', 'نہیں',
+  ...getAllInternationalPostNegations(),
+]);
+Object.assign(INTENSIFIERS, getAllInternationalIntensifiers());
+Object.assign(DIMINISHERS, getAllInternationalDiminishers());
+for (const p of getAllInternationalPhrases()) PHRASE_SENTIMENTS.push(p);
+for (const emo of Object.keys(EMOTION_LEXICON) as Array<Exclude<EmotionLabel, 'Unknown'>>) {
+  const extra = getAllInternationalEmotionCues(emo);
+  if (extra.length > 0) EMOTION_LEXICON[emo].push(...extra);
+}
+
+// ---------------------------------------------------------------------------
+// 6. Clause Segmentation (Preserves contrast boundaries incl. CJK + intl!)
+// ---------------------------------------------------------------------------
+const INTL_CLAUSE_WORD_MARKERS = getAllInternationalClauseMarkers()
+  .filter((m) => /^[a-zà-ÿ\s]+$/i.test(m))
+  .map((m) => m.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'))
+  .join('|');
+const INTL_CLAUSE_NONLATIN_MARKERS = getAllInternationalClauseMarkers()
+  .filter((m) => !/^[a-zà-ÿ\s]+$/i.test(m))
+  .map((m) => m.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'))
+  .join('|');
+
+const CLAUSE_SPLIT_RE = new RegExp(
+  `(?<=[.!?।;\\n。！？；])` +
+    `|\\s*(?:,\\s*(?=(?:but|however|although|though|yet|whereas|while|except|still|unfortunately|${INTL_CLAUSE_WORD_MARKERS}|and\\s+(?:the|my|its|it|their|battery|camera|display|screen|sound|charging|heating|delivery|price|service|quality|food|room|build|software|performance)\\b))` +
+    `|[，,、]?\\s*(?:${INTL_CLAUSE_NONLATIN_MARKERS})\\s*` +
+    `|\\s+(?:लेकिन|परंतु|मगर|కానీ|ஆனால்|ಆದರೆ|പക്ഷേ|എന്നാൽ|কিন্তু|لیکن)\\s+` +
+    `|\\s+\\b(?:but|however|although|though|yet|whereas|except|lekin|magar|parantu|kaani|kani|kintu|aanaal|aana|pakshe|aadare|ennaal|ennal|${INTL_CLAUSE_WORD_MARKERS})\\b\\s*` +
+    `|\\s+\\band\\s+(?=(?:the|my|its|battery|camera|display|screen|sound|charging|heating|delivery|price|service|quality|food|room|build|software|performance)\\b))`,
+  'i'
+);
 
 export function segmentClauses(text: string): string[] {
   if (!text || !text.trim()) return [];
   const rawParts = text.split(CLAUSE_SPLIT_RE);
   const clauses: string[] = [];
   for (const p of rawParts) {
-    const cleaned = p.replace(/^[,;:\-–—\s]+|[,;:\-–—\s]+$/g, '').trim();
-    if (cleaned.length >= 3) {
+    const cleaned = p.replace(/^[,;:\-–—，；：\s]+|[,;:\-–—，；：\s]+$/g, '').trim();
+    if (cleaned.length >= 2) {
       clauses.push(cleaned);
     }
   }
@@ -649,20 +945,47 @@ export function segmentClauses(text: string): string[] {
 }
 
 // ---------------------------------------------------------------------------
-// 7. Tokenization helper (Unicode-aware for Indic scripts + Latin)
+// 7. Tokenization helper (Unicode-aware + zh/ja no-space segmentation)
 // ---------------------------------------------------------------------------
-function tokenizeClause(clause: string): string[] {
+function tokenizeClause(clause: string, langCode?: string): string[] {
+  const baseLang = (langCode || '').split('-')[0];
+  if (baseLang === 'zh' || baseLang === 'ja' || /[\u3040-\u30FF\u4E00-\u9FFF]/.test(clause)) {
+    const segLang = baseLang === 'ja' || /[\u3040-\u30FF]/.test(clause) ? 'ja' : 'zh';
+    return segmentNoSpaceText(clause.toLowerCase(), segLang);
+  }
   return (clause.toLowerCase().match(/[\p{L}\p{M}\p{N}'_-]+/gu) ?? []).filter(Boolean);
 }
 
 // ---------------------------------------------------------------------------
 // 8. Clause-level Sentiment Scorer (Strictly text-only)
 // ---------------------------------------------------------------------------
+const SORTED_PHRASE_SENTIMENTS = [...PHRASE_SENTIMENTS].sort(
+  (a, b) => b.phrase.length - a.phrase.length
+);
+
+function lookupLexiconToken(tok: string): { score: number | null; isNeutral: boolean } {
+  const candidates = [tok, stripIndicSuffix(tok)];
+  for (const cand of candidates) {
+    if (Object.prototype.hasOwnProperty.call(POSITIVE_WORDS, cand)) {
+      return { score: POSITIVE_WORDS[cand], isNeutral: false };
+    }
+    if (Object.prototype.hasOwnProperty.call(NEGATIVE_WORDS, cand)) {
+      return { score: NEGATIVE_WORDS[cand], isNeutral: false };
+    }
+    if (NEUTRAL_WORDS.has(cand)) {
+      return { score: 0, isNeutral: true };
+    }
+  }
+  return { score: null, isNeutral: false };
+}
+
 function scoreClause(clause: string): {
   score: number;
   sentiment: AspectSentimentLabel;
   confidence: number;
   opinions: OpinionMention[];
+  opinionSpans: Array<[number, number]>;
+  noOpinionFound: boolean;
 } {
   const lower = clause.toLowerCase();
   const tokens = tokenizeClause(clause);
@@ -671,9 +994,9 @@ function scoreClause(clause: string): {
   let signalCount = 0;
   let hasNeutralSignal = false;
 
-  // Step A: Multi-word phrase matches
+  // Step A: Multi-word aspect-aware phrase matches (longest first!)
   const matchedSpans: Array<[number, number]> = [];
-  for (const p of PHRASE_SENTIMENTS) {
+  for (const p of SORTED_PHRASE_SENTIMENTS) {
     const idx = lower.indexOf(p.phrase);
     if (idx !== -1) {
       const end = idx + p.phrase.length;
@@ -689,12 +1012,12 @@ function scoreClause(clause: string): {
         start: idx,
         end,
         negated: p.phrase.startsWith('not ') || p.phrase.startsWith('no ') || p.phrase.startsWith('does not'),
-        intensified: p.phrase.startsWith('very '),
+        intensified: p.phrase.startsWith('very ') || p.phrase.includes(' too '),
       });
     }
   }
 
-  // Step B: Token-level lexicon scoring with negation & intensifier windows
+  // Step B: Token-level lexicon scoring with negation, intensifiers & Indic suffix stripping
   let searchOffset = 0;
   for (let i = 0; i < tokens.length; i++) {
     const tok = tokens[i];
@@ -706,19 +1029,15 @@ function scoreClause(clause: string): {
       continue;
     }
 
-    let baseScore: number | null = null;
-    let isNeutralWord = false;
-    if (Object.prototype.hasOwnProperty.call(POSITIVE_WORDS, tok)) {
-      baseScore = POSITIVE_WORDS[tok];
-    } else if (Object.prototype.hasOwnProperty.call(NEGATIVE_WORDS, tok)) {
-      baseScore = NEGATIVE_WORDS[tok];
-    } else if (NEUTRAL_WORDS.has(tok)) {
-      baseScore = 0;
-      isNeutralWord = true;
-      hasNeutralSignal = true;
-    }
+    const hit = lookupLexiconToken(tok);
+    const baseScore = hit.score;
+    const isNeutralWord = hit.isNeutral;
+    if (isNeutralWord) hasNeutralSignal = true;
 
     if (baseScore === null) continue;
+    if (tokIdx !== -1) {
+      matchedSpans.push([tokIdx, tokIdx + tok.length]);
+    }
 
     // Check up to 3 tokens before for negation (e.g., "not very good")
     let negated = false;
@@ -736,23 +1055,10 @@ function scoreClause(clause: string): {
       }
     }
 
-    // Check 1-2 tokens after for Indic post-positional negation (e.g. "accha nahi", "bagundi ledhu")
+    // Check 1-2 tokens after for Indic & Japanese post-positional negation
     for (let j = i + 1; j <= Math.min(tokens.length - 1, i + 2); j++) {
       const next = tokens[j];
-      if (
-        next === 'nahi' ||
-        next === 'nhi' ||
-        next === 'नहीं' ||
-        next === 'नाही' ||
-        next === 'ledhu' ||
-        next === 'ledu' ||
-        next === 'లేదు' ||
-        next === 'இல்லை' ||
-        next === 'ಇಲ್ಲ' ||
-        next === 'ना' ||
-        next === 'নয়' ||
-        next === 'نہیں'
-      ) {
+      if (POST_NEGATION_SET.has(next)) {
         negated = true;
       }
     }
@@ -786,7 +1092,14 @@ function scoreClause(clause: string): {
   }
 
   if (signalCount === 0) {
-    return { score: 0, sentiment: 'neutral', confidence: 0.32, opinions: [] };
+    return {
+      score: 0,
+      sentiment: 'neutral',
+      confidence: 0.28,
+      opinions: [],
+      opinionSpans: [],
+      noOpinionFound: true,
+    };
   }
 
   // Smooth averaging bounded to [-1, 1]
@@ -809,7 +1122,7 @@ function scoreClause(clause: string): {
     ).toFixed(3)
   );
 
-  return { score, sentiment, confidence, opinions };
+  return { score, sentiment, confidence, opinions, opinionSpans: matchedSpans, noOpinionFound: false };
 }
 
 // ---------------------------------------------------------------------------
@@ -863,11 +1176,29 @@ function extractAspectsFromText(
         continue;
       }
 
-      // Sort keywords longest-first to match specific phrases (e.g. "battery life" before "battery")
+      // Sort keywords longest-first; suppress overloaded opinion/modifier keywords (e.g. "fast" in "drains too fast",
+      // "clean" in "clean UI", "hot" in "gets hot") when they fall inside a matched opinion span.
+      // True aspect-event terms ("hangs a lot", "heats up") remain eligible to anchor their aspect.
+      const OPINION_OVERLOADED_KWS = new Set([
+        'fast', 'smooth', 'snappy', 'bright', 'colors', 'colour', 'clean', 'dirty',
+        'tasty', 'delicious', 'fresh', 'spicy', 'cheap', 'expensive', 'overpriced',
+        'affordable', 'worth', 'heavy', 'lightweight', 'durable', 'sturdy', 'comfortable',
+        'confusing', 'reliable', 'warm', 'hot', 'fake', 'original', 'genuine', 'broken',
+        'defective', 'faulty', 'dead', 'damaged box', 'late delivery', 'fast delivery',
+        'on time', 'fast charging', 'easy to use', 'user friendly',
+      ]);
       let bestMatch: { kw: string; idx: number } | null = null;
       for (const kw of def.keywords) {
         const idx = matchesWholePhrase(lowerClause, kw);
-        if (idx !== -1 && (!bestMatch || kw.length > bestMatch.kw.length)) {
+        if (idx === -1) continue;
+        const kwEnd = idx + kw.length;
+        const overlapsOpinion = clauseSentiment.opinionSpans.some(
+          ([os, oe]) => idx >= os && kwEnd <= oe
+        );
+        if (overlapsOpinion && OPINION_OVERLOADED_KWS.has(kw.toLowerCase())) {
+          continue;
+        }
+        if (!bestMatch || kw.length > bestMatch.kw.length) {
           bestMatch = { kw, idx };
         }
       }
@@ -942,8 +1273,12 @@ function extractAspectsFromText(
 // ---------------------------------------------------------------------------
 // 10. Emotion Inference (Text-derived, NO rating fallback)
 // ---------------------------------------------------------------------------
-export function inferEmotion(text: string): EmotionPrediction {
+export function inferEmotion(
+  text: string,
+  emotionLabelSet: EmotionTaxonomyMode = '12-class'
+): EmotionPrediction {
   const lower = text.toLowerCase();
+  const tokenStems = tokenizeClause(text).map(stripIndicSuffix);
   const scores: Record<EmotionLabel, number> = {
     Satisfaction: 0,
     Happiness: 0,
@@ -972,7 +1307,8 @@ export function inferEmotion(text: string): EmotionPrediction {
         continue;
       }
       const idx = matchesWholePhrase(lower, w);
-      if (idx !== -1) {
+      const stemHit = idx === -1 && /[\u0900-\u0DFF]/.test(w) && tokenStems.includes(stripIndicSuffix(w));
+      if (idx !== -1 || stemHit) {
         scores[emotion] += w.includes(' ') ? 1.25 : 1.0;
         if (!evidenceTerms.includes(w)) evidenceTerms.push(w);
       }
@@ -992,6 +1328,7 @@ export function inferEmotion(text: string): EmotionPrediction {
 
   if (totalRaw === 0) {
     scores.Unknown = 1;
+    const ekman = mapEmotionToEkman('Unknown', scores, lower);
     return {
       primaryEmotion: 'Unknown',
       secondaryEmotions: [],
@@ -1000,6 +1337,9 @@ export function inferEmotion(text: string): EmotionPrediction {
       uncertain: true,
       evidenceTerms: [],
       method: 'multilingual_emotion_lexicon',
+      emotionLabelSet,
+      ekmanEmotion: ekman.ekmanEmotion,
+      ekmanScores: ekman.ekmanScores,
     };
   }
 
@@ -1018,6 +1358,7 @@ export function inferEmotion(text: string): EmotionPrediction {
   const dominance = sorted[0][1];
   const confidence = Number(Math.min(0.95, 0.35 + dominance * 0.42 + Math.min(totalRaw, 3) * 0.08).toFixed(3));
   const uncertain = confidence < 0.55 || evidenceTerms.length === 0;
+  const ekman = mapEmotionToEkman(primaryEmotion, normalizedScores, lower);
 
   return {
     primaryEmotion,
@@ -1027,6 +1368,9 @@ export function inferEmotion(text: string): EmotionPrediction {
     uncertain,
     evidenceTerms: evidenceTerms.slice(0, 8),
     method: 'multilingual_emotion_lexicon',
+    emotionLabelSet,
+    ekmanEmotion: ekman.ekmanEmotion,
+    ekmanScores: ekman.ekmanScores,
   };
 }
 
@@ -1040,6 +1384,7 @@ export function analyzeReviewText(
   options?: {
     rating?: number | null;
     domain?: TaxonomyDomain;
+    emotionLabelSet?: EmotionTaxonomyMode;
   }
 ): TextAnalysisResult {
   const started = performance.now();
@@ -1086,7 +1431,18 @@ export function analyzeReviewText(
     overallSentiment = 'neutral';
   }
 
-  const emotion = inferEmotion(cleaned);
+  const emotion = inferEmotion(cleaned, options?.emotionLabelSet ?? '12-class');
+  const totalOpinions = aspects.reduce((s, a) => s + a.opinions.length, 0);
+  const clauseScored = clauses.map((c) => scoreClause(c));
+  const noOpinionFound =
+    totalOpinions === 0 && clauseScored.every((c) => c.noOpinionFound);
+  if (noOpinionFound) {
+    overallConfidence = Math.min(overallConfidence, 0.28);
+  }
+  const totalTokens = Math.max(1, tokenizeClause(cleaned).length);
+  const lexiconCoverage = Number(
+    Math.min(1, (clauseScored.reduce((s, c) => s + c.opinions.length, 0) + aspects.length) / totalTokens).toFixed(3)
+  );
 
   // Post-hoc diagnostic comparison ONLY (does NOT modify sentiment or aspects!)
   const ratingProvided =
@@ -1139,6 +1495,8 @@ export function analyzeReviewText(
     processingMs,
     clauses,
     aspectSentimentUsesRating: false,
+    noOpinionFound,
+    lexiconCoverage,
   };
 }
 

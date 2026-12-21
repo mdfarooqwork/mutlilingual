@@ -88,6 +88,17 @@ export interface AspectMention {
   method: string;
 }
 
+export type EmotionTaxonomyMode = '12-class' | '7-class';
+
+export type EkmanEmotionLabel =
+  | 'Joy'
+  | 'Anger'
+  | 'Sadness'
+  | 'Fear'
+  | 'Surprise'
+  | 'Disgust'
+  | 'Neutral';
+
 export interface EmotionPrediction {
   primaryEmotion: EmotionLabel;
   secondaryEmotions: EmotionLabel[];
@@ -96,12 +107,16 @@ export interface EmotionPrediction {
   uncertain: boolean;
   evidenceTerms: string[];
   method: string;
+  emotionLabelSet?: EmotionTaxonomyMode;
+  ekmanEmotion?: EkmanEmotionLabel;
+  ekmanScores?: Record<EkmanEmotionLabel, number>;
 }
 
 export interface TextAnalysisResult {
   originalText: string;
   normalizedText: string;
   cleanedText: string;
+  transliteratedText?: string;
   language: LanguageResult;
   overallSentiment: SentimentLabel;
   overallScore: number; // -1 to +1
@@ -119,6 +134,8 @@ export interface TextAnalysisResult {
   processingMs: number;
   clauses: string[];
   aspectSentimentUsesRating: false; // Hard invariant: always false
+  noOpinionFound?: boolean;
+  lexiconCoverage?: number;
   nuances?: NlpNuanceFlags;
   engineTrace?: EngineTraceEntry[];
   routedFrom?: string | null;
@@ -347,6 +364,7 @@ export interface AppSettings {
   mysqlConfigured: boolean;
   dbDriver?: 'mysql' | 'sqlite_fallback';
   dbDriverLabel?: string;
+  emotionLabelSet?: EmotionTaxonomyMode;
 }
 
 export interface FilterParams {

@@ -197,13 +197,13 @@ export default function App() {
       case 'recommendations':
         return <RecommendationsPage filters={effectiveFilters} />;
       case 'actions':
-        return <ActionsPage />;
+        return <ActionsPage filters={effectiveFilters} />;
       case 'ask':
-        return <AskPage onOpenReviews={openReviewsWithFilter} />;
+        return <AskPage filters={effectiveFilters} onOpenReviews={openReviewsWithFilter} />;
       case 'analyzer':
         return <LiveAnalyzerPage />;
       case 'evaluation':
-        return <EvaluationPage />;
+        return <EvaluationPage filters={effectiveFilters} />;
       case 'settings':
         return (
           <SettingsPage
@@ -364,6 +364,24 @@ export default function App() {
         {demoMode && (
           <div className="bg-amber-50 dark:bg-amber-950/40 border-b border-amber-200 dark:border-amber-900 px-4 lg:px-6 py-1.5 text-[11px] text-amber-800 dark:text-amber-200 text-center">
             Demo mode: data resets when the server restarts
+          </div>
+        )}
+
+        {filters.productId && filters.productId !== 'all' && page !== 'analyzer' && page !== 'settings' && page !== 'datasets' && (
+          <div className="bg-indigo-50 dark:bg-indigo-950/40 border-b border-indigo-200 dark:border-indigo-900 px-4 lg:px-6 py-1.5 flex items-center justify-between gap-3 text-xs text-indigo-800 dark:text-indigo-200">
+            <div className="truncate">
+              <span className="font-semibold">Single-Product Focus Mode:</span>{' '}
+              All charts, actions, Q&amp;A, and exports are scoped to{' '}
+              <span className="font-semibold">
+                {filterOptions.products.find((p) => p.id === filters.productId)?.name || filters.productId}
+              </span>
+            </div>
+            <button
+              onClick={() => handleFilterChange({ productId: 'all' })}
+              className="shrink-0 px-2 py-0.5 rounded border border-indigo-300 dark:border-indigo-700 hover:bg-indigo-100 dark:hover:bg-indigo-900/50 text-[11px] font-medium"
+            >
+              Clear focus
+            </button>
           </div>
         )}
 

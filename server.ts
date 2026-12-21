@@ -14,7 +14,10 @@ import {
 } from './server/analytics.ts';
 import * as XLSX from 'xlsx';
 import {
+  DEFAULT_SPLIT_SEED,
+  runAblationMatrix,
   runFullAspectEvaluation,
+  stratifiedReviewSplit,
   type AblationConfig,
   type AspectKeyRow,
   type FullAspectEvaluationReport,
@@ -38,6 +41,7 @@ import {
   MODEL_VERSION,
 } from './server/nlpEngine.ts';
 import { hybridPipeline } from './server/nlpPipeline.ts';
+import { listSupportedLanguages } from './server/languageRegistry.ts';
 import { autoDetectColumns, parseCsv, toCsvCell } from './server/store.ts';
 import type { ActionItem, AppSettings, FilterParams, NlpEngineMode, TaxonomyDomain } from './server/types.ts';
 
@@ -78,12 +82,196 @@ async function checkFastApiHealth(url: string): Promise<boolean> {
   const timer = setTimeout(() => controller.abort(), 1200);
   try {
     const resp = await fetch(`${url.replace(/\/$/, '')}/health`, { signal: controller.signal });
-    return resp.ok;
+    if (!resp.ok) return false;
+    const text = await resp.text();
+    try {
+      const data = JSON.parse(text) as { service?: string; status?: string; model?: string };
+      return data?.service === 'InsightLens FastAPI NLP' || (data?.status === 'ok' && Boolean(data?.model || data?.service));
+    } catch {
+      return false;
+    }
   } catch {
     return false;
   } finally {
     clearTimeout(timer);
   }
+}
+
+function escapeHtml(raw: unknown): string {
+  return String(raw ?? '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
+function sanitizeSheetName(raw: string, used: Set<string>): string {
+  const cleaned = raw.replace(/[\\/?*[\]:]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 31) || 'Product';
+  let name = cleaned;
+  let counter = 2;
+  while (used.has(name.toLowerCase())) {
+    const suffix = ` (${counter})`;
+    name = `${cleaned.slice(0, 31 - suffix.length)}${suffix}`;
+    counter++;
+  }
+  used.add(name.toLowerCase());
+  return name;
+}
+
+export function computeEngineRoutingStats(
+  reviews: Array<{ modelVersion?: string; overallConfidence?: number; analysisEngine?: string }>
+) {
+  const total = reviews.length;
+  const buckets = {
+    rule_based: { count: 0, confSum: 0 },
+    transformer: { count: 0, confSum: 0 },
+    gemini: { count: 0, confSum: 0 },
+  };
+  for (const r of reviews) {
+    const tag = `${r.analysisEngine || ''} ${r.modelVersion || ''}`.toLowerCase();
+    const conf = typeof r.overallConfidence === 'number' ? r.overallConfidence : 0;
+    if (tag.includes('gemini')) {
+      buckets.gemini.count++;
+      buckets.gemini.confSum += conf;
+    } else if (tag.includes('transformer') || tag.includes('fastapi') || tag.includes('xlmr') || tag.includes('xlm-r') || tag.includes('muril') || tag.includes('deberta')) {
+      buckets.transformer.count++;
+      buckets.transformer.confSum += conf;
+    } else {
+      buckets.rule_based.count++;
+      buckets.rule_based.confSum += conf;
+    }
+  }
+  const pct = (c: number) => (total > 0 ? Number(((c / total) * 100).toFixed(1)) : 0);
+  const avg = (b: { count: number; confSum: number }) =>
+    b.count > 0 ? Number((b.confSum / b.count).toFixed(3)) : null;
+  return {
+    totalReviews: total,
+    ruleBased: { count: buckets.rule_based.count, pct: pct(buckets.rule_based.count), avgConfidence: avg(buckets.rule_based) },
+    transformer: { count: buckets.transformer.count, pct: pct(buckets.transformer.count), avgConfidence: avg(buckets.transformer) },
+    gemini: { count: buckets.gemini.count, pct: pct(buckets.gemini.count), avgConfidence: avg(buckets.gemini) },
+  };
+}
+
+function getSyntheticBenchmarkRows(): AspectKeyRow[] {
+  return [
+    { reviewId: 's1', reviewText: 'The display is amazing, but the battery is horrible and the camera is average.', aspect: 'Display', sentiment: 'positive', language: 'en', product: 'Velora S12' },
+    { reviewId: 's1', reviewText: 'The display is amazing, but the battery is horrible and the camera is average.', aspect: 'Battery', sentiment: 'negative', language: 'en', product: 'Velora S12' },
+    { reviewId: 's1', reviewText: 'The display is amazing, but the battery is horrible and the camera is average.', aspect: 'Camera', sentiment: 'neutral', language: 'en', product: 'Velora S12' },
+    { reviewId: 's2', reviewText: 'Amazing battery! Dies in just two hours.', aspect: 'Battery', sentiment: 'negative', language: 'en', product: 'Velora S12' },
+    { reviewId: 's3', reviewText: "The camera isn't bad at all.", aspect: 'Camera', sentiment: 'positive', language: 'en', product: 'Velora S12' },
+    { reviewId: 's4', reviewText: 'Expected better for ₹50,000.', aspect: 'Price & Value', sentiment: 'negative', language: 'en', product: 'Aurelia Pro' },
+    { reviewId: 's5', reviewText: 'Battery champesthundi bro, full day vasthundi.', aspect: 'Battery', sentiment: 'positive', language: 'te-en', product: 'Velora S12' },
+    { reviewId: 's6', reviewText: 'Phone bagundi kani heating ekkuva.', aspect: 'Overall', sentiment: 'positive', language: 'te-en', product: 'Aurelia Pro' },
+    { reviewId: 's6', reviewText: 'Phone bagundi kani heating ekkuva.', aspect: 'Heating', sentiment: 'negative', language: 'te-en', product: 'Aurelia Pro' },
+    { reviewId: 's7', reviewText: 'Another update, another problem.', aspect: 'Software & UI', sentiment: 'negative', language: 'en', product: 'Nimbus X5' },
+    { reviewId: 's8', reviewText: 'कैमरा बहुत शानदार है लेकिन बैटरी बहुत खराब है।', aspect: 'Camera', sentiment: 'positive', language: 'hi', product: 'Velora S12' },
+    { reviewId: 's8', reviewText: 'कैमरा बहुत शानदार है लेकिन बैटरी बहुत खराब है।', aspect: 'Battery', sentiment: 'negative', language: 'hi', product: 'Velora S12' },
+    { reviewId: 's9', reviewText: 'Product quality bahut accha hai par delivery bahut late thi.', aspect: 'Quality', sentiment: 'positive', language: 'hi-en', product: 'Nimbus X5' },
+    { reviewId: 's9', reviewText: 'Product quality bahut accha hai par delivery bahut late thi.', aspect: 'Delivery & Shipping', sentiment: 'negative', language: 'hi-en', product: 'Nimbus X5' },
+    { reviewId: 's10', reviewText: 'My previous phone was better than this one.', aspect: 'Overall', sentiment: 'negative', language: 'en', product: 'Aurelia Pro' },
+    { reviewId: 's11', reviewText: 'Great build quality and super smooth performance.', aspect: 'Build & Design', sentiment: 'positive', language: 'en', product: 'Velora S12' },
+    { reviewId: 's11', reviewText: 'Great build quality and super smooth performance.', aspect: 'Performance', sentiment: 'positive', language: 'en', product: 'Velora S12' },
+    { reviewId: 's12', reviewText: 'Speaker sound is average, nothing special.', aspect: 'Audio & Sound', sentiment: 'neutral', language: 'en', product: 'Nimbus X5' },
+    { reviewId: 's13', reviewText: 'Fast charging is awesome and saves so much time.', aspect: 'Charging', sentiment: 'positive', language: 'en', product: 'Velora S12' },
+    { reviewId: 's14', reviewText: 'Display chala bagundi kaani battery backup baledu.', aspect: 'Display', sentiment: 'positive', language: 'te-en', product: 'Aurelia Pro' },
+    { reviewId: 's14', reviewText: 'Display chala bagundi kaani battery backup baledu.', aspect: 'Battery', sentiment: 'negative', language: 'te-en', product: 'Aurelia Pro' },
+    { reviewId: 's15', reviewText: 'Customer service was rude and unhelpful.', aspect: 'Customer Service', sentiment: 'negative', language: 'en', product: 'Nimbus X5' },
+    { reviewId: 's16', reviewText: 'The screen is crisp and bright, great value for money.', aspect: 'Display', sentiment: 'positive', language: 'en', product: 'Aurelia Pro' },
+    { reviewId: 's16', reviewText: 'The screen is crisp and bright, great value for money.', aspect: 'Price & Value', sentiment: 'positive', language: 'en', product: 'Aurelia Pro' },
+    { reviewId: 's17', reviewText: 'Heating issue is terrible during gaming.', aspect: 'Heating', sentiment: 'negative', language: 'en', product: 'Velora S12' },
+    { reviewId: 's18', reviewText: 'Camera quality is okay, acceptable for the price.', aspect: 'Camera', sentiment: 'neutral', language: 'en', product: 'Nimbus X5' },
+    // --- Spanish (es) — 10 reviews ---
+    { reviewId: 'es1', reviewText: 'La batería dura todo el día y es excelente.', aspect: 'Battery', sentiment: 'positive', language: 'es', product: 'Velora S12' },
+    { reviewId: 'es2', reviewText: 'La batería se descarga demasiado rápido.', aspect: 'Battery', sentiment: 'negative', language: 'es', product: 'Velora S12' },
+    { reviewId: 'es3', reviewText: 'La pantalla es brillante pero la cámara es mala.', aspect: 'Display', sentiment: 'positive', language: 'es', product: 'Aurelia Pro' },
+    { reviewId: 'es3', reviewText: 'La pantalla es brillante pero la cámara es mala.', aspect: 'Camera', sentiment: 'negative', language: 'es', product: 'Aurelia Pro' },
+    { reviewId: 'es4', reviewText: 'La cámara no está mal.', aspect: 'Camera', sentiment: 'positive', language: 'es', product: 'Nimbus X5' },
+    { reviewId: 'es5', reviewText: 'El servicio al cliente fue pésimo y grosero.', aspect: 'Customer Service', sentiment: 'negative', language: 'es', product: 'Nimbus X5' },
+    { reviewId: 'es6', reviewText: 'Muy buena calidad y entrega rápida.', aspect: 'Quality', sentiment: 'positive', language: 'es', product: 'Velora S12' },
+    { reviewId: 'es7', reviewText: 'El teléfono se calienta mucho durante juegos.', aspect: 'Heating', sentiment: 'negative', language: 'es', product: 'Aurelia Pro' },
+    { reviewId: 'es8', reviewText: 'El precio es caro y no vale la pena.', aspect: 'Price & Value', sentiment: 'negative', language: 'es', product: 'Aurelia Pro' },
+    { reviewId: 'es9', reviewText: 'El sonido es promedio, nada especial.', aspect: 'Audio & Sound', sentiment: 'neutral', language: 'es', product: 'Nimbus X5' },
+    { reviewId: 'es10', reviewText: 'El rendimiento es rápido pero la entrega llegó tarde.', aspect: 'Performance', sentiment: 'positive', language: 'es', product: 'Velora S12' },
+    { reviewId: 'es10', reviewText: 'El rendimiento es rápido pero la entrega llegó tarde.', aspect: 'Delivery & Shipping', sentiment: 'negative', language: 'es', product: 'Velora S12' },
+    // --- French (fr) — 10 reviews ---
+    { reviewId: 'fr1', reviewText: 'La batterie tient toute la journée, excellente autonomie.', aspect: 'Battery', sentiment: 'positive', language: 'fr', product: 'Velora S12' },
+    { reviewId: 'fr2', reviewText: 'La batterie se décharge trop vite.', aspect: 'Battery', sentiment: 'negative', language: 'fr', product: 'Velora S12' },
+    { reviewId: 'fr3', reviewText: "L'écran est magnifique mais la caméra est mauvaise.", aspect: 'Display', sentiment: 'positive', language: 'fr', product: 'Aurelia Pro' },
+    { reviewId: 'fr3', reviewText: "L'écran est magnifique mais la caméra est mauvaise.", aspect: 'Camera', sentiment: 'negative', language: 'fr', product: 'Aurelia Pro' },
+    { reviewId: 'fr4', reviewText: "La caméra n'est pas mal du tout.", aspect: 'Camera', sentiment: 'positive', language: 'fr', product: 'Nimbus X5' },
+    { reviewId: 'fr5', reviewText: 'Le service client est horrible et impoli.', aspect: 'Customer Service', sentiment: 'negative', language: 'fr', product: 'Nimbus X5' },
+    { reviewId: 'fr6', reviewText: 'Très bon rapport qualité prix, livraison rapide.', aspect: 'Price & Value', sentiment: 'positive', language: 'fr', product: 'Velora S12' },
+    { reviewId: 'fr7', reviewText: 'Le téléphone surchauffe vraiment beaucoup.', aspect: 'Heating', sentiment: 'negative', language: 'fr', product: 'Aurelia Pro' },
+    { reviewId: 'fr8', reviewText: "Ce produit n'est pas bon et ne fonctionne pas.", aspect: 'Quality', sentiment: 'negative', language: 'fr', product: 'Aurelia Pro' },
+    { reviewId: 'fr9', reviewText: 'Le son est moyen et standard.', aspect: 'Audio & Sound', sentiment: 'neutral', language: 'fr', product: 'Nimbus X5' },
+    { reviewId: 'fr10', reviewText: 'La performance est fluide mais la livraison est en retard.', aspect: 'Performance', sentiment: 'positive', language: 'fr', product: 'Velora S12' },
+    { reviewId: 'fr10', reviewText: 'La performance est fluide mais la livraison est en retard.', aspect: 'Delivery & Shipping', sentiment: 'negative', language: 'fr', product: 'Velora S12' },
+    // --- German (de) — 10 reviews ---
+    { reviewId: 'de1', reviewText: 'Der Akku hält den ganzen Tag und ist ausgezeichnet.', aspect: 'Battery', sentiment: 'positive', language: 'de', product: 'Velora S12' },
+    { reviewId: 'de2', reviewText: 'Der Akku entlädt sich zu schnell.', aspect: 'Battery', sentiment: 'negative', language: 'de', product: 'Velora S12' },
+    { reviewId: 'de3', reviewText: 'Das Display ist scharf aber die Kamera ist schlecht.', aspect: 'Display', sentiment: 'positive', language: 'de', product: 'Aurelia Pro' },
+    { reviewId: 'de3', reviewText: 'Das Display ist scharf aber die Kamera ist schlecht.', aspect: 'Camera', sentiment: 'negative', language: 'de', product: 'Aurelia Pro' },
+    { reviewId: 'de4', reviewText: 'Die Kamera ist nicht schlecht.', aspect: 'Camera', sentiment: 'positive', language: 'de', product: 'Nimbus X5' },
+    { reviewId: 'de5', reviewText: 'Der Kundenservice war schrecklich und unhöflich.', aspect: 'Customer Service', sentiment: 'negative', language: 'de', product: 'Nimbus X5' },
+    { reviewId: 'de6', reviewText: 'Sehr gute Qualität und schnelle Lieferung.', aspect: 'Quality', sentiment: 'positive', language: 'de', product: 'Velora S12' },
+    { reviewId: 'de7', reviewText: 'Das Handy überhitzt und ruckelt beim Gaming.', aspect: 'Heating', sentiment: 'negative', language: 'de', product: 'Aurelia Pro' },
+    { reviewId: 'de8', reviewText: 'Der Preis ist zu teuer und das Geld nicht wert.', aspect: 'Price & Value', sentiment: 'negative', language: 'de', product: 'Aurelia Pro' },
+    { reviewId: 'de9', reviewText: 'Der Ton ist durchschnittlich und okay.', aspect: 'Audio & Sound', sentiment: 'neutral', language: 'de', product: 'Nimbus X5' },
+    { reviewId: 'de10', reviewText: 'Die Leistung ist super aber die Lieferung war verspätet.', aspect: 'Performance', sentiment: 'positive', language: 'de', product: 'Velora S12' },
+    { reviewId: 'de10', reviewText: 'Die Leistung ist super aber die Lieferung war verspätet.', aspect: 'Delivery & Shipping', sentiment: 'negative', language: 'de', product: 'Velora S12' },
+    // --- Portuguese (pt) — 10 reviews ---
+    { reviewId: 'pt1', reviewText: 'A bateria dura o dia inteiro, excelente.', aspect: 'Battery', sentiment: 'positive', language: 'pt', product: 'Velora S12' },
+    { reviewId: 'pt2', reviewText: 'A bateria descarrega rápido demais.', aspect: 'Battery', sentiment: 'negative', language: 'pt', product: 'Velora S12' },
+    { reviewId: 'pt3', reviewText: 'A tela é brilhante mas a câmera é ruim.', aspect: 'Display', sentiment: 'positive', language: 'pt', product: 'Aurelia Pro' },
+    { reviewId: 'pt3', reviewText: 'A tela é brilhante mas a câmera é ruim.', aspect: 'Camera', sentiment: 'negative', language: 'pt', product: 'Aurelia Pro' },
+    { reviewId: 'pt4', reviewText: 'A câmera não é ruim.', aspect: 'Camera', sentiment: 'positive', language: 'pt', product: 'Nimbus X5' },
+    { reviewId: 'pt5', reviewText: 'O atendimento foi péssimo e grosseiro.', aspect: 'Customer Service', sentiment: 'negative', language: 'pt', product: 'Nimbus X5' },
+    { reviewId: 'pt6', reviewText: 'Ótima qualidade e entrega muito rápida.', aspect: 'Quality', sentiment: 'positive', language: 'pt', product: 'Velora S12' },
+    { reviewId: 'pt7', reviewText: 'O celular esquenta muito e trava.', aspect: 'Heating', sentiment: 'negative', language: 'pt', product: 'Aurelia Pro' },
+    { reviewId: 'pt8', reviewText: 'O preço é caro e não vale a pena.', aspect: 'Price & Value', sentiment: 'negative', language: 'pt', product: 'Aurelia Pro' },
+    { reviewId: 'pt9', reviewText: 'O som é regular e normal.', aspect: 'Audio & Sound', sentiment: 'neutral', language: 'pt', product: 'Nimbus X5' },
+    { reviewId: 'pt10', reviewText: 'O desempenho é rápido porém o frete atrasou.', aspect: 'Performance', sentiment: 'positive', language: 'pt', product: 'Velora S12' },
+    // --- Arabic (ar) — 10 reviews ---
+    { reviewId: 'ar1', reviewText: 'البطارية ممتازة وتدوم طوال اليوم.', aspect: 'Battery', sentiment: 'positive', language: 'ar', product: 'Velora S12' },
+    { reviewId: 'ar2', reviewText: 'البطارية تفرغ بسرعة جداً.', aspect: 'Battery', sentiment: 'negative', language: 'ar', product: 'Velora S12' },
+    { reviewId: 'ar3', reviewText: 'الشاشة رائعة لكن الكاميرا سيئة.', aspect: 'Display', sentiment: 'positive', language: 'ar', product: 'Aurelia Pro' },
+    { reviewId: 'ar3', reviewText: 'الشاشة رائعة لكن الكاميرا سيئة.', aspect: 'Camera', sentiment: 'negative', language: 'ar', product: 'Aurelia Pro' },
+    { reviewId: 'ar4', reviewText: 'الكاميرا ليست سيئة.', aspect: 'Camera', sentiment: 'positive', language: 'ar', product: 'Nimbus X5' },
+    { reviewId: 'ar5', reviewText: 'خدمة العملاء سيئة جداً وفظيعة.', aspect: 'Customer Service', sentiment: 'negative', language: 'ar', product: 'Nimbus X5' },
+    { reviewId: 'ar6', reviewText: 'الجودة ممتازة والتوصيل سريع.', aspect: 'Quality', sentiment: 'positive', language: 'ar', product: 'Velora S12' },
+    { reviewId: 'ar7', reviewText: 'الهاتف يسخن بسرعة والأداء بطيء.', aspect: 'Heating', sentiment: 'negative', language: 'ar', product: 'Aurelia Pro' },
+    { reviewId: 'ar8', reviewText: 'السعر غالي ولا يستحق السعر.', aspect: 'Price & Value', sentiment: 'negative', language: 'ar', product: 'Aurelia Pro' },
+    { reviewId: 'ar9', reviewText: 'الصوت عادي ومقبول.', aspect: 'Audio & Sound', sentiment: 'neutral', language: 'ar', product: 'Nimbus X5' },
+    { reviewId: 'ar10', reviewText: 'الأداء سلس لكن التوصيل متأخر.', aspect: 'Performance', sentiment: 'positive', language: 'ar', product: 'Velora S12' },
+    { reviewId: 'ar10', reviewText: 'الأداء سلس لكن التوصيل متأخر.', aspect: 'Delivery & Shipping', sentiment: 'negative', language: 'ar', product: 'Velora S12' },
+    // --- Chinese (zh) — 10 reviews ---
+    { reviewId: 'zh1', reviewText: '电池很耐用，可以用一整天。', aspect: 'Battery', sentiment: 'positive', language: 'zh', product: 'Velora S12' },
+    { reviewId: 'zh2', reviewText: '电池掉电太快了。', aspect: 'Battery', sentiment: 'negative', language: 'zh', product: 'Velora S12' },
+    { reviewId: 'zh3', reviewText: '屏幕很清晰，但是相机很差。', aspect: 'Display', sentiment: 'positive', language: 'zh', product: 'Aurelia Pro' },
+    { reviewId: 'zh3', reviewText: '屏幕很清晰，但是相机很差。', aspect: 'Camera', sentiment: 'negative', language: 'zh', product: 'Aurelia Pro' },
+    { reviewId: 'zh4', reviewText: '相机还不错。', aspect: 'Camera', sentiment: 'positive', language: 'zh', product: 'Nimbus X5' },
+    { reviewId: 'zh5', reviewText: '客服非常糟糕，太敷衍了。', aspect: 'Customer Service', sentiment: 'negative', language: 'zh', product: 'Nimbus X5' },
+    { reviewId: 'zh6', reviewText: '质量优秀，发货很快。', aspect: 'Quality', sentiment: 'positive', language: 'zh', product: 'Velora S12' },
+    { reviewId: 'zh7', reviewText: '手机发热严重，玩游戏卡顿。', aspect: 'Heating', sentiment: 'negative', language: 'zh', product: 'Aurelia Pro' },
+    { reviewId: 'zh8', reviewText: '价格太贵，不值得买。', aspect: 'Price & Value', sentiment: 'negative', language: 'zh', product: 'Aurelia Pro' },
+    { reviewId: 'zh9', reviewText: '音质一般，比较普通。', aspect: 'Audio & Sound', sentiment: 'neutral', language: 'zh', product: 'Nimbus X5' },
+    { reviewId: 'zh10', reviewText: '性能流畅，不过物流延迟。', aspect: 'Performance', sentiment: 'positive', language: 'zh', product: 'Velora S12' },
+    { reviewId: 'zh10', reviewText: '性能流畅，不过物流延迟。', aspect: 'Delivery & Shipping', sentiment: 'negative', language: 'zh', product: 'Velora S12' },
+    // --- Japanese (ja) — 10 reviews ---
+    { reviewId: 'ja1', reviewText: 'バッテリーは一日中持つので満足です。', aspect: 'Battery', sentiment: 'positive', language: 'ja', product: 'Velora S12' },
+    { reviewId: 'ja2', reviewText: 'バッテリーの減りが早すぎる。', aspect: 'Battery', sentiment: 'negative', language: 'ja', product: 'Velora S12' },
+    { reviewId: 'ja3', reviewText: '画面は綺麗ですけどカメラは悪いです。', aspect: 'Display', sentiment: 'positive', language: 'ja', product: 'Aurelia Pro' },
+    { reviewId: 'ja3', reviewText: '画面は綺麗ですけどカメラは悪いです。', aspect: 'Camera', sentiment: 'negative', language: 'ja', product: 'Aurelia Pro' },
+    { reviewId: 'ja4', reviewText: 'カメラは悪くないです。', aspect: 'Camera', sentiment: 'positive', language: 'ja', product: 'Nimbus X5' },
+    { reviewId: 'ja5', reviewText: 'サポートの対応が最悪でした。', aspect: 'Customer Service', sentiment: 'negative', language: 'ja', product: 'Nimbus X5' },
+    { reviewId: 'ja6', reviewText: '品質が素晴らしく配送が早いです。', aspect: 'Quality', sentiment: 'positive', language: 'ja', product: 'Velora S12' },
+    { reviewId: 'ja7', reviewText: '発熱がひどくて動作が遅いです。', aspect: 'Heating', sentiment: 'negative', language: 'ja', product: 'Aurelia Pro' },
+    { reviewId: 'ja8', reviewText: '価格が高くて価値がないと思います。', aspect: 'Price & Value', sentiment: 'negative', language: 'ja', product: 'Aurelia Pro' },
+    { reviewId: 'ja9', reviewText: '音質は普通でまあまあです。', aspect: 'Audio & Sound', sentiment: 'neutral', language: 'ja', product: 'Nimbus X5' },
+    { reviewId: 'ja10', reviewText: '性能はサクサクですが配送に遅延がありました。', aspect: 'Performance', sentiment: 'positive', language: 'ja', product: 'Velora S12' },
+    { reviewId: 'ja10', reviewText: '性能はサクサクですが配送に遅延がありました。', aspect: 'Delivery & Shipping', sentiment: 'negative', language: 'ja', product: 'Velora S12' },
+  ];
 }
 
 async function loadPrecomputedSeed(): Promise<{ datasetId: string; count: number; ms: number } | null> {
@@ -143,6 +331,11 @@ async function startServer() {
       return;
     }
     next();
+  });
+
+  // Config-driven supported languages registry
+  app.get('/api/languages', (_req: Request, res: Response) => {
+    res.json({ languages: listSupportedLanguages() });
   });
 
   // -------------------------------------------------------------------------
@@ -523,6 +716,7 @@ async function startServer() {
       emotions: emotions.distribution.slice(0, 8),
       trends,
       topRecommendations: recommendations.slice(0, 5),
+      engineRouting: computeEngineRoutingStats(reviews),
     });
   });
 
@@ -551,6 +745,7 @@ async function startServer() {
       trends: computeTrends(reviews, 'monthly'),
       recommendations: computeRecommendations(reviews, settings.minMentionsForRecommendation),
       recentReviews: reviews.slice(0, 20),
+      engineRouting: computeEngineRoutingStats(reviews),
     });
   });
 
@@ -733,11 +928,18 @@ async function startServer() {
   app.get('/api/intelligence/executive', async (req: Request, res: Response) => {
     try {
       const filters = parseFilters(req);
-      const [reviews, actions, settings] = await Promise.all([
+      const [reviews, allActions, settings] = await Promise.all([
         db.getFilteredReviews(filters),
         db.listActions(filters.datasetId),
         db.getAppSettings(),
       ]);
+      const activeProductName =
+        filters.productId && filters.productId !== 'all' && reviews.length > 0
+          ? reviews[0].productName.toLowerCase()
+          : null;
+      const actions = activeProductName
+        ? allActions.filter((a) => !a.productName || a.productName.toLowerCase() === activeProductName)
+        : allActions;
       const data = await computeExecutiveIntelligence(
         reviews,
         actions,
@@ -807,12 +1009,20 @@ async function startServer() {
   // -------------------------------------------------------------------------
   app.post('/api/ask', async (req: Request, res: Response) => {
     try {
-      const { question, datasetId } = (req.body ?? {}) as { question?: string; datasetId?: string };
+      const { question, datasetId, productId } = (req.body ?? {}) as {
+        question?: string;
+        datasetId?: string;
+        productId?: string;
+      };
       if (!question || typeof question !== 'string' || !question.trim()) {
         res.status(400).json({ error: 'Please enter a question.' });
         return;
       }
-      const reviews = await db.getFilteredReviews({ datasetId: datasetId || undefined });
+      const effectiveProductId = productId && productId !== 'all' ? productId : undefined;
+      const reviews = await db.getFilteredReviews({
+        datasetId: datasetId || undefined,
+        productId: effectiveProductId,
+      });
       const answer = await askInsightLens(question.trim(), reviews);
       res.json(answer);
     } catch (err) {
@@ -825,10 +1035,15 @@ async function startServer() {
   app.get('/api/actions', async (req: Request, res: Response) => {
     try {
       const datasetId = typeof req.query.datasetId === 'string' && req.query.datasetId ? req.query.datasetId : undefined;
-      const [actions, reviews] = await Promise.all([
+      const productId = typeof req.query.productId === 'string' && req.query.productId && req.query.productId !== 'all' ? req.query.productId : undefined;
+      const [allActions, reviews] = await Promise.all([
         db.listActions(datasetId),
-        db.getFilteredReviews({ datasetId }),
+        db.getFilteredReviews({ datasetId, productId }),
       ]);
+      const activeProductName = productId && reviews.length > 0 ? reviews[0].productName.toLowerCase() : null;
+      const actions = activeProductName
+        ? allActions.filter((a) => !a.productName || a.productName.toLowerCase() === activeProductName)
+        : allActions;
 
       const enriched = actions.map((action) => {
         const actionDate = (action.createdAt || '').slice(0, 10);
@@ -1008,6 +1223,7 @@ async function startServer() {
           sentiment: findCol(/sentiment|label|polarity|true/i),
           language: findCol(/lang|language/i),
           emotion: findCol(/emotion/i),
+          product: findCol(/product|item|model|brand|sku/i),
         },
       });
     } catch (err) {
@@ -1018,7 +1234,7 @@ async function startServer() {
   // Run full Aspect-Level Evaluation Suite & persist to model_evaluations
   app.post('/api/evaluation/aspect-run', async (req: Request, res: Response) => {
     try {
-      const { content, datasetName, mapping, ablation, isSynthetic } = req.body as {
+      const { content, datasetName, mapping, ablation, isSynthetic, productFilter, seed, cvFolds, runAllAblations } = req.body as {
         content?: string;
         datasetName?: string;
         mapping?: {
@@ -1028,9 +1244,14 @@ async function startServer() {
           sentiment?: string;
           language?: string;
           emotion?: string;
+          product?: string;
         };
         ablation?: Partial<AblationConfig>;
         isSynthetic?: boolean;
+        productFilter?: string | null;
+        seed?: number;
+        cvFolds?: number | null;
+        runAllAblations?: boolean;
       };
       if (!content || typeof content !== 'string') {
         res.status(400).json({ error: 'CSV content is required.' });
@@ -1044,6 +1265,7 @@ async function startServer() {
         sentiment: mapping?.sentiment || headers.find((h) => /sentiment|label|polarity/i.test(h)) || '',
         language: mapping?.language || headers.find((h) => /lang|language/i.test(h)) || '',
         emotion: mapping?.emotion || headers.find((h) => /emotion/i.test(h)) || '',
+        product: mapping?.product || headers.find((h) => /product|item|model|brand|sku/i.test(h)) || '',
       };
       if (!m.reviewText || !m.aspect || !m.sentiment) {
         res.status(400).json({ error: 'Please map review_text, aspect, and sentiment columns.' });
@@ -1063,14 +1285,22 @@ async function startServer() {
           sentiment,
           language: m.language ? String(r[m.language] || '') : undefined,
           emotion: m.emotion ? String(r[m.emotion] || '') : undefined,
+          product: m.product ? String(r[m.product] || '') : undefined,
         };
       });
 
+      const settings = await db.getAppSettings();
       const report = await runFullAspectEvaluation({
         rows: parsedRows,
         datasetName: (datasetName || 'Aspect_Key.csv').trim().slice(0, 120),
         isSynthetic: Boolean(isSynthetic),
         ablation,
+        productFilter: productFilter || null,
+        seed: typeof seed === 'number' ? seed : DEFAULT_SPLIT_SEED,
+        cvFolds: typeof cvFolds === 'number' ? cvFolds : null,
+        confidenceThreshold: settings.confidenceThreshold,
+        runAllAblations: Boolean(runAllAblations),
+        fastApiUrl: settings.fastApiUrl,
       });
       const id = await db.saveAspectEvaluation(report as unknown as Record<string, unknown>);
       res.json({ ...report, id });
@@ -1082,45 +1312,81 @@ async function startServer() {
   // Explicitly labeled Synthetic Benchmark runner (for quick testing across all tabs)
   app.post('/api/evaluation/run-synthetic', async (req: Request, res: Response) => {
     try {
-      const { ablation } = (req.body ?? {}) as { ablation?: Partial<AblationConfig> };
-      const syntheticRows: AspectKeyRow[] = [
-        { reviewId: 's1', reviewText: 'The display is amazing, but the battery is horrible and the camera is average.', aspect: 'Display', sentiment: 'positive', language: 'en' },
-        { reviewId: 's1', reviewText: 'The display is amazing, but the battery is horrible and the camera is average.', aspect: 'Battery', sentiment: 'negative', language: 'en' },
-        { reviewId: 's1', reviewText: 'The display is amazing, but the battery is horrible and the camera is average.', aspect: 'Camera', sentiment: 'neutral', language: 'en' },
-        { reviewId: 's2', reviewText: 'Amazing battery! Dies in just two hours.', aspect: 'Battery', sentiment: 'negative', language: 'en' },
-        { reviewId: 's3', reviewText: "The camera isn't bad at all.", aspect: 'Camera', sentiment: 'positive', language: 'en' },
-        { reviewId: 's4', reviewText: 'Expected better for ₹50,000.', aspect: 'Price & Value', sentiment: 'negative', language: 'en' },
-        { reviewId: 's5', reviewText: 'Battery champesthundi bro, full day vasthundi.', aspect: 'Battery', sentiment: 'positive', language: 'te-en' },
-        { reviewId: 's6', reviewText: 'Phone bagundi kani heating ekkuva.', aspect: 'Overall', sentiment: 'positive', language: 'te-en' },
-        { reviewId: 's6', reviewText: 'Phone bagundi kani heating ekkuva.', aspect: 'Heating', sentiment: 'negative', language: 'te-en' },
-        { reviewId: 's7', reviewText: 'Another update, another problem.', aspect: 'Software & UI', sentiment: 'negative', language: 'en' },
-        { reviewId: 's8', reviewText: 'कैमरा बहुत शानदार है लेकिन बैटरी बहुत खराब है।', aspect: 'Camera', sentiment: 'positive', language: 'hi' },
-        { reviewId: 's8', reviewText: 'कैमरा बहुत शानदार है लेकिन बैटरी बहुत खराब है।', aspect: 'Battery', sentiment: 'negative', language: 'hi' },
-        { reviewId: 's9', reviewText: 'Product quality bahut accha hai par delivery bahut late thi.', aspect: 'Quality', sentiment: 'positive', language: 'hi-en' },
-        { reviewId: 's9', reviewText: 'Product quality bahut accha hai par delivery bahut late thi.', aspect: 'Delivery & Shipping', sentiment: 'negative', language: 'hi-en' },
-        { reviewId: 's10', reviewText: 'My previous phone was better than this one.', aspect: 'Overall', sentiment: 'negative', language: 'en' },
-        { reviewId: 's11', reviewText: 'Great build quality and super smooth performance.', aspect: 'Build & Design', sentiment: 'positive', language: 'en' },
-        { reviewId: 's11', reviewText: 'Great build quality and super smooth performance.', aspect: 'Performance', sentiment: 'positive', language: 'en' },
-        { reviewId: 's12', reviewText: 'Speaker sound is average, nothing special.', aspect: 'Audio & Sound', sentiment: 'neutral', language: 'en' },
-        { reviewId: 's13', reviewText: 'Fast charging is awesome and saves so much time.', aspect: 'Charging', sentiment: 'positive', language: 'en' },
-        { reviewId: 's14', reviewText: 'Display chala bagundi kaani battery backup baledu.', aspect: 'Display', sentiment: 'positive', language: 'te-en' },
-        { reviewId: 's14', reviewText: 'Display chala bagundi kaani battery backup baledu.', aspect: 'Battery', sentiment: 'negative', language: 'te-en' },
-        { reviewId: 's15', reviewText: 'Customer service was rude and unhelpful.', aspect: 'Customer Service', sentiment: 'negative', language: 'en' },
-        { reviewId: 's16', reviewText: 'The screen is crisp and bright, great value for money.', aspect: 'Display', sentiment: 'positive', language: 'en' },
-        { reviewId: 's16', reviewText: 'The screen is crisp and bright, great value for money.', aspect: 'Price & Value', sentiment: 'positive', language: 'en' },
-        { reviewId: 's17', reviewText: 'Heating issue is terrible during gaming.', aspect: 'Heating', sentiment: 'negative', language: 'en' },
-        { reviewId: 's18', reviewText: 'Camera quality is okay, acceptable for the price.', aspect: 'Camera', sentiment: 'neutral', language: 'en' },
-      ];
+      const { ablation, productFilter, seed, cvFolds, runAllAblations } = (req.body ?? {}) as {
+        ablation?: Partial<AblationConfig>;
+        productFilter?: string | null;
+        seed?: number;
+        cvFolds?: number | null;
+        runAllAblations?: boolean;
+      };
+      const settings = await db.getAppSettings();
       const report = await runFullAspectEvaluation({
-        rows: syntheticRows,
+        rows: getSyntheticBenchmarkRows(),
         datasetName: 'Synthetic Benchmark (Multilingual Edge-Cases)',
         isSynthetic: true,
         ablation,
+        productFilter: productFilter || null,
+        seed: typeof seed === 'number' ? seed : DEFAULT_SPLIT_SEED,
+        cvFolds: typeof cvFolds === 'number' ? cvFolds : null,
+        confidenceThreshold: settings.confidenceThreshold,
+        runAllAblations: Boolean(runAllAblations),
+        fastApiUrl: settings.fastApiUrl,
       });
       const id = await db.saveAspectEvaluation(report as unknown as Record<string, unknown>);
       res.json({ ...report, id });
     } catch (err) {
       res.status(500).json({ error: err instanceof Error ? err.message : 'Synthetic benchmark failed.' });
+    }
+  });
+
+  // One-click All-Ablations Matrix
+  app.post('/api/evaluation/run-ablations', async (req: Request, res: Response) => {
+    try {
+      const { content, mapping, isSynthetic, productFilter, seed } = (req.body ?? {}) as {
+        content?: string;
+        mapping?: Record<string, string>;
+        isSynthetic?: boolean;
+        productFilter?: string | null;
+        seed?: number;
+      };
+      let rows: AspectKeyRow[];
+      if (isSynthetic || !content) {
+        rows = getSyntheticBenchmarkRows();
+      } else {
+        const parsed = parseCsv(content);
+        const m = {
+          reviewId: mapping?.reviewId || parsed.headers.find((h) => /review_?id|^id$/i.test(h)) || '',
+          reviewText: mapping?.reviewText || parsed.headers.find((h) => /review_?text|text|review/i.test(h)) || parsed.headers[0],
+          aspect: mapping?.aspect || parsed.headers.find((h) => /aspect|target|feature/i.test(h)) || '',
+          sentiment: mapping?.sentiment || parsed.headers.find((h) => /sentiment|label|polarity/i.test(h)) || '',
+          language: mapping?.language || parsed.headers.find((h) => /lang|language/i.test(h)) || '',
+          product: mapping?.product || parsed.headers.find((h) => /product|item|model|brand|sku/i.test(h)) || '',
+        };
+        rows = parsed.rows.map((r, i) => {
+          const s = (r[m.sentiment] || '').trim().toLowerCase();
+          return {
+            reviewId: m.reviewId && r[m.reviewId] ? String(r[m.reviewId]) : `row-${i + 1}`,
+            reviewText: String(r[m.reviewText] || ''),
+            aspect: String(r[m.aspect] || ''),
+            sentiment: s.startsWith('pos') ? 'positive' : s.startsWith('neg') ? 'negative' : 'neutral',
+            language: m.language ? String(r[m.language] || '') : undefined,
+            product: m.product ? String(r[m.product] || '') : undefined,
+          };
+        });
+      }
+      const filtered = productFilter && productFilter !== 'all'
+        ? rows.filter((r) => (r.product || '').trim().toLowerCase() === productFilter.trim().toLowerCase())
+        : rows;
+      const { testIdSet } = stratifiedReviewSplit(filtered, 0.3, typeof seed === 'number' ? seed : DEFAULT_SPLIT_SEED);
+      const testRows = filtered.filter((r) => testIdSet.has(r.reviewId));
+      const matrix = await runAblationMatrix({
+        testRows,
+        hasLanguageColumn: filtered.some((r) => Boolean(r.language?.trim())),
+        hasProductColumn: filtered.some((r) => Boolean(r.product?.trim())),
+      });
+      res.json({ ablationMatrix: matrix, testRows: testRows.length });
+    } catch (err) {
+      res.status(400).json({ error: err instanceof Error ? err.message : 'Ablation matrix failed.' });
     }
   });
 
@@ -1158,45 +1424,161 @@ async function startServer() {
       }
       const r = raw as unknown as FullAspectEvaluationReport;
       const wb = XLSX.utils.book_new();
+      const usedNames = new Set<string>();
 
-      const summarySheet = XLSX.utils.json_to_sheet([
+      const addSheet = (title: string, rows: Record<string, unknown>[]) => {
+        const safe = sanitizeSheetName(title, usedNames);
+        XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(rows), safe);
+      };
+
+      addSheet('Overall', [
         { Metric: 'Dataset', Value: r.datasetName },
         { Metric: 'Benchmark Type', Value: r.isSynthetic ? 'Synthetic benchmark' : 'Uploaded Aspect_Key.csv' },
-        { Metric: 'Model Version', Value: r.modelVersion },
-        { Metric: 'Evaluated At', Value: r.evaluatedAt },
+        { Metric: 'Sample Note', Value: r.sampleNote || 'Sufficient sample' },
         { Metric: 'Total Rows / Train / Test', Value: `${r.totalRows} / ${r.trainRows} / ${r.testRows}` },
         { Metric: 'Aspect Sentiment Accuracy', Value: r.aspectSentiment.accuracy },
+        { Metric: 'Accuracy 95% CI', Value: r.statisticalTests?.proposedAccuracyCI95 ? `[${r.statisticalTests.proposedAccuracyCI95.low}, ${r.statisticalTests.proposedAccuracyCI95.high}]` : 'N/A' },
         { Metric: 'Aspect Sentiment Macro F1', Value: r.aspectSentiment.macroF1 },
+        { Metric: 'Macro F1 95% CI', Value: r.statisticalTests?.proposedMacroF1CI95 ? `[${r.statisticalTests.proposedMacroF1CI95.low}, ${r.statisticalTests.proposedMacroF1CI95.high}]` : 'N/A' },
+        { Metric: 'Aspect Sentiment Weighted F1', Value: r.aspectSentiment.weightedF1 },
         { Metric: 'Aspect Extraction Precision', Value: r.aspectExtraction.precision },
         { Metric: 'Aspect Extraction Recall', Value: r.aspectExtraction.recall },
         { Metric: 'Aspect Extraction F1', Value: r.aspectExtraction.f1 },
         { Metric: 'Language Detection Accuracy', Value: r.languageDetection.available ? r.languageDetection.accuracy : 'N/A' },
+        { Metric: 'McNemar p-value vs Lexicon', Value: r.statisticalTests?.mcnemarVsLexicon?.pValue ?? 'N/A' },
+        { Metric: 'McNemar p-value vs SVM', Value: r.statisticalTests?.mcnemarVsSvm?.pValue ?? 'N/A' },
         { Metric: 'ECE (Calibration Error)', Value: r.calibration.ece },
         { Metric: 'Throughput (reviews/sec)', Value: r.performance.reviewsPerSec },
-        { Metric: 'Avg Latency (ms)', Value: r.performance.avgLatencyMs },
+        { Metric: 'Avg / P95 Latency (ms)', Value: `${r.performance.avgLatencyMs} / ${r.performance.p95LatencyMs}` },
         { Metric: 'Heap Used (MB)', Value: r.performance.heapUsedMb },
       ]);
-      XLSX.utils.book_append_sheet(wb, summarySheet, 'Summary');
 
-      XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(r.comparison), 'Model Comparison');
-      XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(r.aspectSentiment.perClass), 'Aspect Sentiment');
-      XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(r.perLanguage), 'Per-Language');
-      XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(r.calibration.bins), 'Calibration ECE');
-      XLSX.utils.book_append_sheet(
-        wb,
-        XLSX.utils.json_to_sheet(
-          r.errorAnalysis.map((e) => ({
-            review_id: toCsvCell(e.reviewId),
-            aspect: e.aspect,
-            language: e.language,
-            true_label: e.trueLabel,
-            predicted_label: e.predictedLabel,
-            confidence: e.confidence,
-            reason: e.reason,
-            review_text: toCsvCell(e.reviewText),
-          }))
-        ),
-        'Error Analysis'
+      addSheet('Config', [
+        { Parameter: 'Split Seed', Value: r.config?.splitSeed ?? 42 },
+        { Parameter: 'Confidence Threshold', Value: r.config?.confidenceThreshold ?? 0.45 },
+        { Parameter: 'Dataset Hash (SHA-256)', Value: r.config?.datasetHash ?? 'N/A' },
+        { Parameter: 'Product Filter', Value: r.config?.productFilter ?? 'All Products' },
+        { Parameter: 'CV Folds', Value: r.config?.cvFolds ?? 'None (70/30 Stratified)' },
+        { Parameter: 'CV Accuracy (mean ± std)', Value: r.crossValidation ? `${r.crossValidation.accuracyMean} ± ${r.crossValidation.accuracyStd}` : 'N/A' },
+        { Parameter: 'CV Macro F1 (mean ± std)', Value: r.crossValidation ? `${r.crossValidation.macroF1Mean} ± ${r.crossValidation.macroF1Std}` : 'N/A' },
+        { Parameter: 'Bootstrap Resamples', Value: r.config?.bootstrapResamples ?? 1000 },
+        { Parameter: 'Pipeline Model Version', Value: r.config?.modelVersions?.pipeline ?? r.modelVersion },
+        { Parameter: 'Rule Engine Version', Value: r.config?.modelVersions?.ruleEngine ?? MODEL_VERSION },
+        { Parameter: 'Transformer Status', Value: r.transformerStatus?.message ?? 'Not evaluated' },
+        { Parameter: 'Evaluated At', Value: r.evaluatedAt },
+      ]);
+
+      addSheet(
+        'Model Comparison',
+        r.comparison.map((c) => ({
+          model: c.modelName,
+          available: c.available !== false,
+          status: c.statusMessage || 'Evaluated',
+          accuracy: c.aspectSentimentAccuracy ?? 'not evaluated',
+          acc_ci95_low: c.accuracyCI95?.low ?? '',
+          acc_ci95_high: c.accuracyCI95?.high ?? '',
+          macro_f1: c.aspectSentimentMacroF1 ?? 'not evaluated',
+          f1_ci95_low: c.macroF1CI95?.low ?? '',
+          f1_ci95_high: c.macroF1CI95?.high ?? '',
+          weighted_f1: c.aspectSentimentWeightedF1 ?? 'not evaluated',
+          extraction_f1: c.aspectExtractionF1 ?? 'not evaluated',
+          language_acc: c.languageAccuracy ?? '',
+          ece: c.ece ?? '',
+          reviews_per_sec: c.reviewsPerSec ?? '',
+          avg_latency_ms: c.avgLatencyMs ?? '',
+          p95_latency_ms: c.p95LatencyMs ?? '',
+        }))
+      );
+
+      addSheet(
+        'Ablation',
+        (r.ablationMatrix && r.ablationMatrix.length > 0
+          ? r.ablationMatrix
+          : [
+              {
+                variantLabel: 'Current Run Config',
+                accuracy: r.aspectSentiment.accuracy,
+                macroF1: r.aspectSentiment.macroF1,
+                weightedF1: r.aspectSentiment.weightedF1,
+                aspectExtractionF1: r.aspectExtraction.f1,
+                languageAccuracy: r.languageDetection.available ? r.languageDetection.accuracy : null,
+                ece: r.calibration.ece,
+                deltaAccuracyVsFull: 0,
+                deltaMacroF1VsFull: 0,
+              },
+            ]
+        ).map((a) => ({
+          variant: a.variantLabel,
+          accuracy: a.accuracy,
+          delta_acc_vs_full: a.deltaAccuracyVsFull,
+          macro_f1: a.macroF1,
+          delta_f1_vs_full: a.deltaMacroF1VsFull,
+          weighted_f1: a.weightedF1,
+          extraction_f1: a.aspectExtractionF1,
+          language_acc: a.languageAccuracy ?? '',
+          ece: a.ece,
+        }))
+      );
+
+      addSheet('Per-Language', r.perLanguage.map((l) => ({
+        language: l.language,
+        sample_count: l.sampleCount,
+        note: l.note || '',
+        accuracy: l.aspectSentimentAccuracy,
+        macro_f1: l.aspectSentimentMacroF1,
+        weighted_f1: l.aspectSentimentWeightedF1,
+        macro_precision: l.macroPrecision,
+        macro_recall: l.macroRecall,
+        extraction_f1: l.aspectExtractionF1,
+        ece: l.ece,
+      })));
+
+      addSheet('Per-Product', (r.perProduct || []).map((p) => ({
+        product: p.product,
+        sample_count: p.sampleCount,
+        note: p.note || '',
+        accuracy: p.aspectSentimentAccuracy,
+        macro_f1: p.aspectSentimentMacroF1,
+        weighted_f1: p.aspectSentimentWeightedF1,
+        macro_precision: p.macroPrecision,
+        macro_recall: p.macroRecall,
+        extraction_f1: p.aspectExtractionF1,
+        ece: p.ece,
+      })));
+
+      // One dedicated sheet per product (cap at 20 sheets for workbook safety)
+      for (const p of (r.perProduct || []).slice(0, 20)) {
+        const prodErrors = r.errorAnalysis.filter((e) => (e.product || 'Unspecified Product') === p.product);
+        addSheet(p.product, [
+          { Metric: 'Product', Value: p.product },
+          { Metric: 'Sample Count', Value: p.sampleCount },
+          { Metric: 'Sample Note', Value: p.note || 'Sufficient sample' },
+          { Metric: 'Accuracy', Value: p.aspectSentimentAccuracy },
+          { Metric: 'Accuracy 95% CI', Value: p.accuracyCI95 ? `[${p.accuracyCI95.low}, ${p.accuracyCI95.high}]` : 'N/A' },
+          { Metric: 'Macro F1', Value: p.aspectSentimentMacroF1 },
+          { Metric: 'Weighted F1', Value: p.aspectSentimentWeightedF1 },
+          { Metric: 'Macro Precision', Value: p.macroPrecision },
+          { Metric: 'Macro Recall', Value: p.macroRecall },
+          { Metric: 'Aspect Extraction F1', Value: p.aspectExtractionF1 },
+          { Metric: 'ECE', Value: p.ece },
+          { Metric: 'Misclassified Rows', Value: prodErrors.length },
+        ]);
+      }
+
+      addSheet('Calibration ECE', r.calibration.bins.map((b) => ({ ...b })));
+      addSheet(
+        'Error Analysis',
+        r.errorAnalysis.map((e) => ({
+          review_id: toCsvCell(e.reviewId),
+          product: e.product || '',
+          aspect: e.aspect,
+          language: e.language,
+          true_label: e.trueLabel,
+          predicted_label: e.predictedLabel,
+          confidence: e.confidence,
+          reason: e.reason,
+          review_text: toCsvCell(e.reviewText),
+        }))
       );
 
       const buf = XLSX.write(wb, { type: 'buffer', bookType: 'xlsx' }) as Buffer;
@@ -1388,6 +1770,168 @@ async function startServer() {
     res.setHeader('Content-Type', 'application/json; charset=utf-8');
     res.setHeader('Content-Disposition', 'attachment; filename="insightlens_executive_report.json"');
     res.send(JSON.stringify(report, null, 2));
+  });
+
+  // One-click per-product XLSX or printable PDF-ready HTML report
+  app.get('/api/export/product-report', async (req: Request, res: Response) => {
+    try {
+      const filters = parseFilters(req);
+      const format = req.query.format === 'html' ? 'html' : 'xlsx';
+      const settings = await db.getAppSettings();
+      const reviews = await db.getFilteredReviews(filters);
+      if (reviews.length === 0) {
+        res.status(404).json({ error: 'No reviews found for the selected product/filter.' });
+        return;
+      }
+      const productLabel =
+        filters.productId && filters.productId !== 'all' ? reviews[0].productName : 'All Products';
+      const sentiment = computeSentimentSummary(reviews);
+      const aspects = computeAspectAggregates(reviews);
+      const emotions = computeEmotionSummary(reviews);
+      const trends = computeTrends(reviews, 'monthly');
+      const recommendations = computeRecommendations(reviews, settings.minMentionsForRecommendation);
+      const routing = computeEngineRoutingStats(reviews);
+      const generatedAt = new Date().toISOString();
+      const safeSlug = productLabel.toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_|_$/g, '') || 'product';
+
+      if (format === 'html') {
+        const aspectRows = aspects
+          .slice(0, 15)
+          .map(
+            (a) =>
+              `<tr><td>${escapeHtml(a.aspect)}</td><td>${a.mentions}</td><td>${a.positivePct}%</td><td>${a.neutralPct}%</td><td>${a.negativePct}%</td><td>${a.netScore}</td><td>${escapeHtml(a.dominantEmotion)}</td></tr>`
+          )
+          .join('');
+        const recRows = recommendations
+          .slice(0, 8)
+          .map(
+            (rec) =>
+              `<tr><td>${escapeHtml(rec.priority)}</td><td>${escapeHtml(rec.aspect)}</td><td>${escapeHtml(rec.possibleAction)}</td><td>${rec.priorityScore}</td></tr>`
+          )
+          .join('');
+        const html = `<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>InsightLens Report — ${escapeHtml(productLabel)}</title>
+<style>
+  body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; color: #0f172a; margin: 32px; line-height: 1.45; }
+  h1 { font-size: 22px; margin: 0 0 4px; } h2 { font-size: 15px; margin: 22px 0 8px; border-bottom: 1px solid #cbd5e1; padding-bottom: 4px; }
+  .meta { font-size: 12px; color: #475569; margin-bottom: 18px; }
+  .grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; margin-bottom: 16px; }
+  .card { border: 1px solid #e2e8f0; border-radius: 8px; padding: 10px 12px; }
+  .card .lbl { font-size: 11px; color: #64748b; } .card .val { font-size: 18px; font-weight: 700; }
+  table { width: 100%; border-collapse: collapse; font-size: 12px; }
+  th, td { border: 1px solid #e2e8f0; padding: 6px 8px; text-align: left; }
+  th { background: #f8fafc; font-weight: 600; }
+  .note { font-size: 11px; color: #64748b; margin-top: 18px; }
+  @media print { body { margin: 14px; } .no-print { display: none; } }
+</style></head>
+<body>
+  <div class="no-print" style="margin-bottom:14px;"><button onclick="window.print()">Print / Save as PDF</button></div>
+  <h1>InsightLens Product Analysis Report: ${escapeHtml(productLabel)}</h1>
+  <div class="meta">Generated ${escapeHtml(generatedAt)} · Model ${escapeHtml(MODEL_VERSION)} · ${reviews.length} reviews analyzed</div>
+  <div class="grid">
+    <div class="card"><div class="lbl">Reviews</div><div class="val">${reviews.length}</div></div>
+    <div class="card"><div class="lbl">Positive / Neutral / Negative</div><div class="val">${sentiment.percentages.positive}% / ${sentiment.percentages.neutral}% / ${sentiment.percentages.negative}%</div></div>
+    <div class="card"><div class="lbl">Avg Star Rating</div><div class="val">${sentiment.avgRating ?? 'N/A'}</div></div>
+    <div class="card"><div class="lbl">Dominant Emotion</div><div class="val">${escapeHtml(emotions.distribution[0]?.emotion ?? 'Unknown')}</div></div>
+  </div>
+  <h2>Engine Routing Breakdown</h2>
+  <table><thead><tr><th>Engine</th><th>Reviews</th><th>Share %</th><th>Avg Confidence</th></tr></thead><tbody>
+    <tr><td>Rule-Based ABSA</td><td>${routing.ruleBased.count}</td><td>${routing.ruleBased.pct}%</td><td>${routing.ruleBased.avgConfidence ?? '—'}</td></tr>
+    <tr><td>Transformer (FastAPI)</td><td>${routing.transformer.count}</td><td>${routing.transformer.pct}%</td><td>${routing.transformer.avgConfidence ?? '—'}</td></tr>
+    <tr><td>Gemini Fallback</td><td>${routing.gemini.count}</td><td>${routing.gemini.pct}%</td><td>${routing.gemini.avgConfidence ?? '—'}</td></tr>
+  </tbody></table>
+  <h2>Aspect Sentiment Breakdown</h2>
+  <table><thead><tr><th>Aspect</th><th>Mentions</th><th>Pos %</th><th>Neu %</th><th>Neg %</th><th>Net</th><th>Emotion</th></tr></thead><tbody>${aspectRows || '<tr><td colspan="7">No aspects extracted.</td></tr>'}</tbody></table>
+  <h2>Priority Recommendations</h2>
+  <table><thead><tr><th>Priority</th><th>Aspect</th><th>Recommended Action</th><th>Score</th></tr></thead><tbody>${recRows || '<tr><td colspan="4">No recommendations meet the minimum mention threshold.</td></tr>'}</tbody></table>
+  <p class="note">Correlation does not imply causation. Reviews showing rating-text divergence are flagged for investigation only. Language does not indicate customer location.</p>
+</body></html>`;
+        res.setHeader('Content-Type', 'text/html; charset=utf-8');
+        res.setHeader('Content-Disposition', `inline; filename="insightlens_${safeSlug}_report.html"`);
+        res.send(html);
+        return;
+      }
+
+      const wb = XLSX.utils.book_new();
+      XLSX.utils.book_append_sheet(
+        wb,
+        XLSX.utils.json_to_sheet([
+          { Metric: 'Product Scope', Value: productLabel },
+          { Metric: 'Generated At', Value: generatedAt },
+          { Metric: 'Model Version', Value: MODEL_VERSION },
+          { Metric: 'Total Reviews', Value: reviews.length },
+          { Metric: 'Avg Rating', Value: sentiment.avgRating ?? 'N/A' },
+          { Metric: 'Positive %', Value: sentiment.percentages.positive },
+          { Metric: 'Neutral %', Value: sentiment.percentages.neutral },
+          { Metric: 'Negative %', Value: sentiment.percentages.negative },
+          { Metric: 'Mixed %', Value: sentiment.percentages.mixed },
+          { Metric: 'Dominant Emotion', Value: emotions.distribution[0]?.emotion ?? 'Unknown' },
+          { Metric: 'Rating-Text Mismatch %', Value: sentiment.mismatchPct },
+        ]),
+        'Overview'
+      );
+      XLSX.utils.book_append_sheet(
+        wb,
+        XLSX.utils.json_to_sheet([
+          { Engine: 'Rule-Based ABSA', Count: routing.ruleBased.count, SharePct: routing.ruleBased.pct, AvgConfidence: routing.ruleBased.avgConfidence ?? '' },
+          { Engine: 'Transformer (FastAPI)', Count: routing.transformer.count, SharePct: routing.transformer.pct, AvgConfidence: routing.transformer.avgConfidence ?? '' },
+          { Engine: 'Gemini Fallback', Count: routing.gemini.count, SharePct: routing.gemini.pct, AvgConfidence: routing.gemini.avgConfidence ?? '' },
+        ]),
+        'Engine Routing'
+      );
+      XLSX.utils.book_append_sheet(
+        wb,
+        XLSX.utils.json_to_sheet(aspects.map((a) => ({
+          aspect: a.aspect,
+          mentions: a.mentions,
+          positive: a.positive,
+          neutral: a.neutral,
+          negative: a.negative,
+          positive_pct: a.positivePct,
+          neutral_pct: a.neutralPct,
+          negative_pct: a.negativePct,
+          net_score: a.netScore,
+          avg_confidence: a.avgConfidence,
+          dominant_emotion: a.dominantEmotion,
+        }))),
+        'Aspects'
+      );
+      XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(emotions.distribution), 'Emotions');
+      XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(trends.series), 'Trends');
+      XLSX.utils.book_append_sheet(
+        wb,
+        XLSX.utils.json_to_sheet(recommendations.map((rec) => ({
+          priority: rec.priority,
+          aspect: rec.aspect,
+          score: rec.priorityScore,
+          action: rec.possibleAction,
+          issue_summary: rec.observation,
+        }))),
+        'Recommendations'
+      );
+      XLSX.utils.book_append_sheet(
+        wb,
+        XLSX.utils.json_to_sheet(reviews.slice(0, 2000).map((r) => ({
+          review_id: toCsvCell(r.id),
+          product: toCsvCell(r.productName),
+          date: r.reviewDate ?? '',
+          rating: r.rating ?? '',
+          language: r.languageCode,
+          sentiment: r.overallSentiment,
+          confidence: r.overallConfidence,
+          emotion: r.primaryEmotion,
+          model_version: r.modelVersion,
+          text: toCsvCell(r.originalText),
+        }))),
+        'Reviews'
+      );
+      const buf = XLSX.write(wb, { type: 'buffer', bookType: 'xlsx' }) as Buffer;
+      res.setHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+      res.setHeader('Content-Disposition', `attachment; filename="insightlens_${safeSlug}_report.xlsx"`);
+      res.send(buf);
+    } catch (err) {
+      res.status(500).json({ error: err instanceof Error ? err.message : 'Product report export failed.' });
+    }
   });
 
   // -------------------------------------------------------------------------
