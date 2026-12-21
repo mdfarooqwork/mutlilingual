@@ -1,3 +1,4 @@
+import { GEMINI_MODEL } from './runtimeConfig.ts';
 import { GoogleGenAI, ThinkingLevel, Type } from '@google/genai';
 import {
   computeAspectAggregates,
@@ -700,7 +701,7 @@ export async function computeExecutiveIntelligence(
   }
 
   // Optional Gemini phrasing strictly grounded to supplied statistics
-  let briefingEngine: 'gemini-4-hydrogen' | 'deterministic' = 'deterministic';
+  let briefingEngine: 'gemini' | 'deterministic' = 'deterministic';
   const apiKey = process.env.GEMINI_API_KEY?.trim();
   if (apiKey && apiKey !== 'MY_GEMINI_API_KEY' && reviews.length > 0) {
     try {
@@ -724,7 +725,7 @@ export async function computeExecutiveIntelligence(
           : null,
       };
       const resp = await ai.models.generateContent({
-        model: 'gemini-4-hydrogen',
+        model: GEMINI_MODEL,
         contents: `Rewrite these exact statistics into 2-3 crisp executive briefing sentences. Do NOT invent, round differently, or add any number not present in this JSON:\n${JSON.stringify(statsPayload)}`,
         config: {
           thinkingConfig: { thinkingLevel: ThinkingLevel.LOW },
@@ -740,7 +741,7 @@ export async function computeExecutiveIntelligence(
         for (let i = 0; i < Math.min(lines.length, briefingSentences.length); i++) {
           briefingSentences[i].text = lines[i];
         }
-        briefingEngine = 'gemini-4-hydrogen';
+        briefingEngine = 'gemini';
       }
     } catch {
       // Keep deterministic grounded briefing on error

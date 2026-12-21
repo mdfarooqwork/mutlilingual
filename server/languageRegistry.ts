@@ -299,6 +299,8 @@ export const INTERNATIONAL_LANGUAGE_PACKS: LanguagePackConfig[] = [
       { phrase: 'hält den ganzen tag', score: 0.86, polarity: 'positive' },
       { phrase: 'nicht schlecht', score: 0.48, polarity: 'positive' },
       { phrase: 'nicht gut', score: -0.74, polarity: 'negative' },
+      { phrase: 'hält nicht lange', score: -0.82, polarity: 'negative' },
+      { phrase: 'nicht lange', score: -0.7, polarity: 'negative' },
       { phrase: 'funktioniert nicht', score: -0.88, polarity: 'negative' },
       { phrase: 'das geld nicht wert', score: -0.84, polarity: 'negative' },
       { phrase: 'wird sehr heiß', score: -0.8, polarity: 'negative' },

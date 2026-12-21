@@ -42,6 +42,9 @@ import {
 } from './server/nlpEngine.ts';
 import { hybridPipeline } from './server/nlpPipeline.ts';
 import { listSupportedLanguages } from './server/languageRegistry.ts';
+import { BUILD_INFO, GEMINI_MODEL, createRateLimiter } from './server/runtimeConfig.ts';
+import { buildSeedFromCsv, SEED_CSV_PATH } from './server/seedBuilder.ts';
+import { PIPELINE_VERSION } from './server/nlpPipeline.ts';
 import { autoDetectColumns, parseCsv, toCsvCell } from './server/store.ts';
 import type { ActionItem, AppSettings, FilterParams, NlpEngineMode, TaxonomyDomain } from './server/types.ts';
 
@@ -276,19 +279,40 @@ function getSyntheticBenchmarkRows(): AspectKeyRow[] {
 
 async function loadPrecomputedSeed(): Promise<{ datasetId: string; count: number; ms: number } | null> {
   const seedPath = path.resolve(process.cwd(), 'seed', 'demo_seed.json');
-  if (!fs.existsSync(seedPath)) return null;
   const started = Date.now();
-  const raw = JSON.parse(fs.readFileSync(seedPath, 'utf-8')) as {
+  type SeedFile = {
     dataset: import('./server/types.ts').DatasetRecord;
     reviews: Array<import('./server/types.ts').ReviewRecord & { textHash: string; mismatchExplanation?: string | null }>;
   };
+  let raw: SeedFile | null = null;
+  let source = 'pre-computed seed/demo_seed.json';
+  if (fs.existsSync(seedPath)) {
+    raw = JSON.parse(fs.readFileSync(seedPath, 'utf-8')) as SeedFile;
+  }
+  // Self-healing: if the JSON is missing, was produced by an older engine version, or has fewer
+  // reviews than the demo CSV, re-analyse the CSV with the current engine (local rules, 0 Gemini calls).
+  let csvRowCount = 0;
+  try {
+    csvRowCount = Math.max(0, fs.readFileSync(SEED_CSV_PATH, 'utf-8').split(/\r?\n/).filter((l) => l.trim()).length - 1);
+  } catch {
+    csvRowCount = 0;
+  }
+  const stale =
+    !raw ||
+    raw.reviews.some((r) => r.modelVersion !== MODEL_VERSION) ||
+    (csvRowCount > 0 && raw.reviews.length < csvRowCount);
+  if (stale && fs.existsSync(SEED_CSV_PATH)) {
+    raw = buildSeedFromCsv(SEED_CSV_PATH) as SeedFile;
+    source = `demo CSV re-analysed with engine ${MODEL_VERSION}`;
+  }
+  if (!raw) return null;
   await db.insertDataset(raw.dataset);
   for (const rev of raw.reviews) {
     await db.insertReviewWithAnalysis(rev);
   }
   await db.setActiveDatasetId(raw.dataset.id);
   const ms = Date.now() - started;
-  console.log(`[Seed] Loaded ${raw.reviews.length} pre-computed demo reviews into DB in ${ms}ms (0 Gemini calls).`);
+  console.log(`[Seed] Loaded ${raw.reviews.length} demo reviews (${source}) into DB in ${ms}ms (0 Gemini calls).`);
   return { datasetId: raw.dataset.id, count: raw.reviews.length, ms };
 }
 
@@ -310,6 +334,13 @@ async function startServer() {
   const app = express();
   app.disable('x-powered-by');
   app.use(express.json({ limit: '50mb' }));
+  app.set('trust proxy', 1);
+
+  // Public, quota-consuming endpoints: per-IP rate limits
+  const analyzeLimiter = createRateLimiter({ windowMs: 60_000, max: Number(process.env.ANALYZE_RATE_LIMIT || 20) });
+  const askLimiter = createRateLimiter({ windowMs: 60_000, max: Number(process.env.ASK_RATE_LIMIT || 10) });
+  const MAX_SINGLE_TEXT_CHARS = Number(process.env.MAX_SINGLE_TEXT_CHARS || 2000);
+  const MAX_QUESTION_CHARS = 500;
 
   // Basic security headers & CORS
   const allowedOrigins = (process.env.CORS_ORIGIN || 'http://localhost:3000,http://localhost:5173')
@@ -362,6 +393,14 @@ async function startServer() {
       service: 'InsightLens API Gateway',
       demoMode: IS_DEMO_MODE,
       modelVersion: MODEL_VERSION,
+      pipelineVersion: PIPELINE_VERSION,
+      build: {
+        gitCommit: BUILD_INFO.gitCommit,
+        serverStartedAt: BUILD_INFO.startedAt,
+      },
+      supportedLanguages: listSupportedLanguages().map((l: { code: string }) => l.code),
+      geminiModel: hasGemini ? GEMINI_MODEL : null,
+      transformerStatus: fastApiOk ? 'connected' : 'not deployed',
       activeEngine,
       activeEngineLabel,
       fastApiConnected: fastApiOk,
@@ -826,7 +865,7 @@ async function startServer() {
   // -------------------------------------------------------------------------
   // Live Review Analyzer (Single & Bulk)
   // -------------------------------------------------------------------------
-  app.post('/api/analyze/single', async (req: Request, res: Response) => {
+  app.post('/api/analyze/single', analyzeLimiter, async (req: Request, res: Response) => {
     const { text, rating, domain, engineMode } = req.body as {
       text?: string;
       rating?: number | null;
@@ -835,6 +874,10 @@ async function startServer() {
     };
     if (!text || typeof text !== 'string' || !text.trim()) {
       res.status(400).json({ error: 'Review text is required.' });
+      return;
+    }
+    if (text.length > MAX_SINGLE_TEXT_CHARS) {
+      res.status(413).json({ error: `Review text is too long (max ${MAX_SINGLE_TEXT_CHARS} characters).` });
       return;
     }
     const settings = await db.getAppSettings();
@@ -1007,7 +1050,7 @@ async function startServer() {
   // -------------------------------------------------------------------------
   // Ask InsightLens (Gemini Tool Calling over Real SQL Data)
   // -------------------------------------------------------------------------
-  app.post('/api/ask', async (req: Request, res: Response) => {
+  app.post('/api/ask', askLimiter, async (req: Request, res: Response) => {
     try {
       const { question, datasetId, productId } = (req.body ?? {}) as {
         question?: string;
@@ -1016,6 +1059,10 @@ async function startServer() {
       };
       if (!question || typeof question !== 'string' || !question.trim()) {
         res.status(400).json({ error: 'Please enter a question.' });
+        return;
+      }
+      if (question.length > MAX_QUESTION_CHARS) {
+        res.status(413).json({ error: `Question is too long (max ${MAX_QUESTION_CHARS} characters).` });
         return;
       }
       const effectiveProductId = productId && productId !== 'all' ? productId : undefined;

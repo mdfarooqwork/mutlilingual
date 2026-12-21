@@ -152,7 +152,7 @@ export function LiveAnalyzerPage() {
                 <option value="auto">Auto (Hybrid Router)</option>
                 <option value="rule_based">RuleBasedProvider (Fallback)</option>
                 <option value="transformer">TransformerProvider (FastAPI)</option>
-                <option value="gemini">GeminiProvider (gemini-4-hydrogen)</option>
+                <option value="gemini">GeminiProvider (Gemini LLM)</option>
               </select>
             </label>
 

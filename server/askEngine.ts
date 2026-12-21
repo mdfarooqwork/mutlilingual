@@ -1,3 +1,4 @@
+import { GEMINI_MODEL } from './runtimeConfig.ts';
 import crypto from 'node:crypto';
 import { GoogleGenAI, Type, type Content, type FunctionDeclaration } from '@google/genai';
 import {
@@ -654,7 +655,7 @@ export async function askInsightLens(
       const resp = await withGeminiRetry(
         () =>
           ai.models.generateContent({
-            model: 'gemini-4-hydrogen',
+            model: GEMINI_MODEL,
             contents,
             config: {
               systemInstruction,
@@ -716,7 +717,7 @@ export async function askInsightLens(
   const quotes = dedupeQuotes(ctx.collectedQuotes);
   const finalResponse: AskResponse = {
     question,
-    engine: 'gemini-4-hydrogen (function calling)',
+    engine: `${GEMINI_MODEL} (function calling)`,
     insufficientData: ctx.toolsCalled.length === 0 && quotes.length === 0,
     directAnswer:
       finalText ||

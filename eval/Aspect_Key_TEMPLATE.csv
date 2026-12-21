@@ -1,0 +1,3 @@
+review_id,product,language,review_text,aspect,sentiment,emotion,annotator
+R0001,Smartphone X,en,"The camera is great but the battery drains by noon.",Camera,positive,Satisfaction,A1
+R0001,Smartphone X,en,"The camera is great but the battery drains by noon.",Battery,negative,Frustration,A1

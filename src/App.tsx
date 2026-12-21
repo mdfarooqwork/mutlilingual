@@ -85,6 +85,12 @@ export default function App() {
     return saved === 'dark' ? 'dark' : 'light';
   });
   const [filters, setFilters] = useState<FilterParams>({});
+  const [serverWaking, setServerWaking] = useState(false);
+  useEffect(() => {
+    const onWaking = (e: Event) => setServerWaking(Boolean((e as CustomEvent<{ waking: boolean }>).detail?.waking));
+    window.addEventListener('insightlens:server-waking', onWaking);
+    return () => window.removeEventListener('insightlens:server-waking', onWaking);
+  }, []);
   const [refreshTick, setRefreshTick] = useState(0);
   const [demoMode, setDemoMode] = useState(false);
   const [activeDataset, setActiveDataset] = useState<DatasetRecord | null>(null);
@@ -360,6 +366,12 @@ export default function App() {
             </button>
           </div>
         </header>
+
+        {serverWaking && (
+          <div role="status" className="bg-sky-50 dark:bg-sky-950/40 border-b border-sky-200 dark:border-sky-900 px-4 lg:px-6 py-1.5 text-[11px] text-sky-800 dark:text-sky-200 text-center">
+            The server is waking up (free hosting sleeps when idle). Retrying automatically, usually under a minute.
+          </div>
+        )}
 
         {demoMode && (
           <div className="bg-amber-50 dark:bg-amber-950/40 border-b border-amber-200 dark:border-amber-900 px-4 lg:px-6 py-1.5 text-[11px] text-amber-800 dark:text-amber-200 text-center">

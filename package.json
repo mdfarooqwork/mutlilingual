@@ -13,7 +13,9 @@
     "preview": "vite preview",
     "clean": "rm -rf dist server.js",
     "lint": "tsc --noEmit",
-    "test:smoke": "tsx tests/api_smoke.test.ts"
+    "test:smoke": "tsx tests/api_smoke.test.ts",
+    "test": "tsx tests/api_smoke.test.ts && tsx tests/nlp_pipeline.test.ts && tsx tests/task1_regressions.test.ts && tsx tests/task2_product_eval.test.ts && tsx tests/task3_i18n.test.ts && tsx tests/task5_generalization.test.ts",
+    "seed": "tsx scripts/generate_seed.ts"
   },
   "dependencies": {
     "@google/genai": "^2.4.0",

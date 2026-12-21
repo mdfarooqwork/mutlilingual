@@ -47,8 +47,42 @@ function toQuery(params: Record<string, string | number | boolean | undefined>):
   return s ? `?${s}` : '';
 }
 
+// Render's free tier sleeps; the first requests after waking can return 502/503/504.
+// Retry idempotent GETs with backoff and broadcast a "waking up" event for the UI banner.
+const WAKE_RETRY_DELAYS_MS = [2000, 4000, 8000, 12000, 15000];
+function emitServerWaking(waking: boolean) {
+  try {
+    window.dispatchEvent(new CustomEvent('insightlens:server-waking', { detail: { waking } }));
+  } catch {
+    // non-browser context
+  }
+}
+async function fetchWithWakeRetry(url: string, init?: RequestInit): Promise<Response> {
+  const method = (init?.method || 'GET').toUpperCase();
+  const retryable = method === 'GET';
+  for (let attempt = 0; ; attempt++) {
+    try {
+      const res = await fetch(url, init);
+      if (retryable && [502, 503, 504].includes(res.status) && attempt < WAKE_RETRY_DELAYS_MS.length) {
+        emitServerWaking(true);
+        await new Promise((r) => setTimeout(r, WAKE_RETRY_DELAYS_MS[attempt]));
+        continue;
+      }
+      if (attempt > 0) emitServerWaking(false);
+      return res;
+    } catch (err) {
+      if (!retryable || attempt >= WAKE_RETRY_DELAYS_MS.length) {
+        emitServerWaking(false);
+        throw err;
+      }
+      emitServerWaking(true);
+      await new Promise((r) => setTimeout(r, WAKE_RETRY_DELAYS_MS[attempt]));
+    }
+  }
+}
+
 async function fetchJson<T>(url: string, init?: RequestInit): Promise<T> {
-  const res = await fetch(url, init);
+  const res = await fetchWithWakeRetry(url, init);
   if (!res.ok) {
     let msg = `Request failed (${res.status})`;
     try {

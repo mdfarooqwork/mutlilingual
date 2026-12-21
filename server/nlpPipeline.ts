@@ -1,3 +1,4 @@
+import { GEMINI_MODEL } from './runtimeConfig.ts';
 import crypto from 'node:crypto';
 import { performance } from 'node:perf_hooks';
 import { GoogleGenAI, ThinkingLevel, Type } from '@google/genai';
@@ -760,7 +761,7 @@ function friendlyGeminiReason(err: unknown): string {
 }
 
 export class GeminiProvider implements NlpProvider {
-  readonly name = 'GeminiProvider (gemini-4-hydrogen)';
+  readonly name = `GeminiProvider (${GEMINI_MODEL})`;
   readonly engineId: AnalysisEngine = 'gemini_hybrid';
 
   private getClient(): GoogleGenAI | null {
@@ -806,7 +807,7 @@ export class GeminiProvider implements NlpProvider {
       try {
         response = await Promise.race([
           ai.models.generateContent({
-            model: 'gemini-4-hydrogen',
+            model: GEMINI_MODEL,
             contents: `Analyze this customer review strictly from its text (never use any star rating):\n"${rawText}"`,
             config: {
               systemInstruction:
@@ -982,7 +983,7 @@ export class GeminiProvider implements NlpProvider {
         ekmanScores: ekman.ekmanScores,
       },
       engine: 'gemini_hybrid',
-      modelVersion: `gemini-4-hydrogen+${PIPELINE_VERSION}`,
+      modelVersion: `${GEMINI_MODEL}+${PIPELINE_VERSION}`,
       processingMs,
       clauses: [rawText],
       aspectSentimentUsesRating: false,

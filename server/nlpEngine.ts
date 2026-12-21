@@ -27,7 +27,7 @@ import {
   segmentNoSpaceText,
 } from './languageRegistry.ts';
 
-export const MODEL_VERSION = 'insightlens-clause-absa-2.2.0';
+export const MODEL_VERSION = 'insightlens-clause-absa-2.3.0';
 
 // Mapping from 12-class emotion taxonomy to 7-class Ekman + Neutral
 export const EMOTION_12_TO_7_MAP: Record<EmotionLabel, EkmanEmotionLabel> = {
@@ -595,27 +595,27 @@ const NEGATIVE_WORDS: Record<string, number> = {
   // Hindi / Hinglish / Marathi
   खराब: -0.82, घटिया: -0.9, बेकार: -0.88, बकवास: -0.92, धीमा: -0.72,
   गंदा: -0.82, टूटा: -0.85, निराश: -0.82, निराशाजनक: -0.88, गुस्सा: -0.85,
-  महंगा: -0.62, देरी: -0.68, समस्या: -0.68, दिक्कत: -0.68, हैंग: -0.78,
+  महंगा: -0.62, देरी: -0.68, देर: -0.66, समस्या: -0.68, दिक्कत: -0.68, हैंग: -0.78,
   कम: -0.42, खत्म: -0.65, बेड: -0.72, कमजोर: -0.7,
-  kharab: -0.82, bekar: -0.88, bakwas: -0.92, ghatiya: -0.9, dhima: -0.7,
+  kharab: -0.82, bekar: -0.88, bekaar: -0.88, faltu: -0.8, bakwas: -0.92, ghatiya: -0.9, dhima: -0.7,
   ganda: -0.82, mehnga: -0.6, pareshan: -0.75,
   // Telugu / Te-En
   చెత్త: -0.9, చెడ్డ: -0.85, చెడ్డగా: -0.85, బాగాలేదు: -0.8, బాలేదు: -0.78,
   నిరాశ: -0.82, నెమ్మదిగా: -0.72, దారుణంగా: -0.92, దారుణం: -0.92,
   నాసిరకంగా: -0.86, నాసిరకం: -0.86, సమస్య: -0.68, డ్రైన్: -0.75, వేడెక్కుతోంది: -0.84,
-  ఎక్కువ: -0.45,
+  ఎక్కువ: -0.45, ఆలస్యంగా: -0.72, ఆలస్యం: -0.7, అయిపోతుంది: -0.55,
   baledu: -0.78, baledhu: -0.78, chetta: -0.9, chedda: -0.85, cheddaga: -0.85, ledhu: -0.35,
   // Tamil
   மோசம்: -0.88, மோசமான: -0.88, மோசமாக: -0.88, வீண்: -0.85, மெதுவான: -0.72,
   ஏமாற்றம்: -0.82, ஏமாற்றமளிக்கும்: -0.85, குறைகிறது: -0.62, சூடாகுது: -0.8,
-  சூடாகிறது: -0.8, அதிகம்: -0.42, பிரச்சனை: -0.72,
+  சூடாகிறது: -0.8, அதிகம்: -0.42, தாமதமாக: -0.72, தாமதம்: -0.7, பிரச்சனை: -0.72,
   // Kannada
   ಕೆಟ್ಟ: -0.85, ಕೆಟ್ಟದಾಗಿದೆ: -0.88, ಕಳಪೆ: -0.84, ಕಳಪೆಯಾಗಿದೆ: -0.86, ನಿರಾಶೆ: -0.82,
   ಖಾಲಿಯಾಗುತ್ತದೆ: -0.78, ನಿಧಾನ: -0.72, ತಿರಸ್ಕರಿಸಿದರು: -0.8, ನೀಡಿಲ್ಲ: -0.7,
-  ಸಮಸ್ಯೆ: -0.7, ದುಬಾರಿ: -0.62,
+  ಸಮಸ್ಯೆ: -0.7, ದುಬಾರಿ: -0.62, ಚೆನ್ನಾಗಿಲ್ಲ: -0.8, ತಡವಾಗಿ: -0.7,
   // Malayalam
   മോശം: -0.85, മോശമാണ്: -0.86, നിരാശ: -0.82, സാവധാനം: -0.74, സാവധാനത്തിലാണ്: -0.76,
-  ചൂടാകുന്നു: -0.82, തീരുന്നു: -0.72, നിൽക്കുന്നില്ല: -0.78, പ്രശ്നം: -0.7, വിലക്കൂടുതൽ: -0.65,
+  ചൂടാകുന്നു: -0.82, വൈകി: -0.7, നല്ലതല്ല: -0.8, തീരുന്നു: -0.72, നിൽക്കുന്നില്ല: -0.78, പ്രശ്നം: -0.7, വിലക്കൂടുതൽ: -0.65,
   // Bengali
   খারাপ: -0.82, বাজে: -0.85, হতাশ: -0.8,
   // Urdu
@@ -694,6 +694,12 @@ const PHRASE_SENTIMENTS: Array<{ phrase: string; score: number; polarity: Aspect
   { phrase: 'not great', score: -0.55, polarity: 'negative' },
   { phrase: 'not fast', score: -0.62, polarity: 'negative' },
   { phrase: 'no solution', score: -0.78, polarity: 'negative' },
+  { phrase: 'battery life is short', score: -0.8, polarity: 'negative' },
+  { phrase: 'battery life is too short', score: -0.84, polarity: 'negative' },
+  { phrase: 'short battery life', score: -0.8, polarity: 'negative' },
+  { phrase: 'battery is short', score: -0.75, polarity: 'negative' },
+  { phrase: 'does not last', score: -0.8, polarity: 'negative' },
+  { phrase: "doesn't last", score: -0.8, polarity: 'negative' },
   { phrase: 'could be better', score: -0.25, polarity: 'neutral' },
   { phrase: 'nothing special', score: 0.0, polarity: 'neutral' },
   // Positive phrases
@@ -717,6 +723,8 @@ const PHRASE_SENTIMENTS: Array<{ phrase: string; score: number; polarity: Aspect
   { phrase: 'जल्दी खत्म हो जाती', score: -0.86, polarity: 'negative' },
   { phrase: 'जल्दी खत्म हो जाता', score: -0.86, polarity: 'negative' },
   { phrase: 'जल्दी खत्म', score: -0.84, polarity: 'negative' },
+  { phrase: 'बहुत देर से', score: -0.8, polarity: 'negative' },
+  { phrase: 'देर से', score: -0.72, polarity: 'negative' },
   { phrase: 'खत्म हो जाती', score: -0.78, polarity: 'negative' },
   { phrase: 'खत्म हो जाता', score: -0.78, polarity: 'negative' },
   { phrase: 'आधा दिन भी नहीं चलता', score: -0.88, polarity: 'negative' },
@@ -735,6 +743,7 @@ const PHRASE_SENTIMENTS: Array<{ phrase: string; score: number; polarity: Aspect
   // Telugu aspect-aware phrases
   { phrase: 'త్వరగా డ్రైన్ అవుతోంది', score: -0.88, polarity: 'negative' },
   { phrase: 'త్వరగా డ్రైన్', score: -0.85, polarity: 'negative' },
+  { phrase: 'త్వరగా అయిపోతుంది', score: -0.86, polarity: 'negative' },
   { phrase: 'చాలా చెడ్డగా ఉంది', score: -0.9, polarity: 'negative' },
   { phrase: 'చాలా చెడ్డగా', score: -0.88, polarity: 'negative' },
   { phrase: 'చాలా ఎక్కువ', score: -0.6, polarity: 'negative' },
@@ -751,6 +760,7 @@ const PHRASE_SENTIMENTS: Array<{ phrase: string; score: number; polarity: Aspect
   { phrase: 'மிக மோசமாக', score: -0.9, polarity: 'negative' },
   { phrase: 'மிக மோசம்', score: -0.9, polarity: 'negative' },
   { phrase: 'நன்றாக உள்ளது', score: 0.8, polarity: 'positive' },
+  { phrase: 'நன்றாக இல்லை', score: -0.8, polarity: 'negative' },
   { phrase: 'மிகச் சுவையாக', score: 0.86, polarity: 'positive' },
   { phrase: 'சற்று அதிகம்', score: -0.52, polarity: 'negative' },
   // Kannada aspect-aware phrases
@@ -927,6 +937,7 @@ const CLAUSE_SPLIT_RE = new RegExp(
     `|[，,、]?\\s*(?:${INTL_CLAUSE_NONLATIN_MARKERS})\\s*` +
     `|\\s+(?:लेकिन|परंतु|मगर|కానీ|ஆனால்|ಆದರೆ|പക്ഷേ|എന്നാൽ|কিন্তু|لیکن)\\s+` +
     `|\\s+\\b(?:but|however|although|though|yet|whereas|except|lekin|magar|parantu|kaani|kani|kintu|aanaal|aana|pakshe|aadare|ennaal|ennal|${INTL_CLAUSE_WORD_MARKERS})\\b\\s*` +
+    `|(?<=\\b(?:hai|hain|he|tha|thi|the|h)),?\\s+(?:par|pr)\\b\\s*` +
     `|\\s+\\band\\s+(?=(?:the|my|its|battery|camera|display|screen|sound|charging|heating|delivery|price|service|quality|food|room|build|software|performance)\\b))`,
   'i'
 );
@@ -1423,6 +1434,11 @@ export function analyzeReviewText(
   let overallSentiment: SentimentLabel = 'neutral';
   if (posClauses > 0 && negClauses > 0) {
     overallSentiment = 'mixed';
+  } else if (negClauses > 0 && posClauses === 0) {
+    // Only negative (and possibly neutral) aspects/clauses: overall must not read as neutral/positive
+    overallSentiment = 'negative';
+  } else if (posClauses > 0 && negClauses === 0) {
+    overallSentiment = 'positive';
   } else if (overallScore >= 0.18) {
     overallSentiment = 'positive';
   } else if (overallScore <= -0.18) {
