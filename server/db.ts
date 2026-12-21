@@ -322,7 +322,18 @@ class DatabaseManager {
           waitForConnections: true,
           connectionLimit: 10,
           queueLimit: 0,
-          connectTimeout: 2500,
+          connectTimeout: Number(process.env.MYSQL_CONNECT_TIMEOUT_MS || 10000),
+          // Hosted MySQL (Aiven, TiDB Cloud, PlanetScale-compatible, etc.) requires TLS.
+          // MYSQL_SSL=true enables it; MYSQL_SSL_CA may hold the provider's CA certificate (PEM text).
+          ...(String(process.env.MYSQL_SSL || '').toLowerCase() === 'true'
+            ? {
+                ssl: {
+                  minVersion: 'TLSv1.2',
+                  rejectUnauthorized: true,
+                  ...(process.env.MYSQL_SSL_CA ? { ca: process.env.MYSQL_SSL_CA.replace(/\\n/g, '\n') } : {}),
+                },
+              }
+            : {}),
         });
         await pool.query('SELECT 1');
         this.mysqlPool = pool;

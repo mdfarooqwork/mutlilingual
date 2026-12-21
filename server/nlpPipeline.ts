@@ -265,6 +265,9 @@ export function detectLanguageEnhanced(text: string): LanguageResult {
 // Stage 2: Nuance Detection (sarcasm, negation, comparison, price disappointment)
 // ---------------------------------------------------------------------------
 const SARCASM_PRAISE_RE = /\b(amazing|awesome|great|fantastic|wonderful|superb|best|love how|loved how|brilliant|perfect)\b/i;
+// Strong ironic markers: count as sarcasm when the review also reports a failure or a negative event
+const SARCASM_STRONG_RE = /\b(oh\s+great|just\s+(?:perfect|great|wonderful|brilliant|what\s+i\s+needed)|yeah\s+right|thanks\s+for\s+nothing|what\s+a\s+joke|great,?\s+another|so[-\s]called|love\s+how\s+it|wow,?\s+(?:just\s+)?great)\b/i;
+const SARCASM_NEG_EVENT_RE = /\b(again|another|broke|broken|dead|died|dies|crash(?:es|ed)?|stopped|never|late|lost|missing|refused|hours?|minutes?|days?|weeks?|took|forever)\b/i;
 const NUM_WORD = '(?:\\d+|one|two|three|four|five|six|ten|half|couple|few|a)';
 const SARCASM_FAILURE_RE = new RegExp(
   `\\b(dies?\\s+in\\s+(?:just\\s+)?${NUM_WORD}|dead\\s+in\\s+(?:just\\s+)?${NUM_WORD}|broke\\s+in\\s+(?:just\\s+)?${NUM_WORD}|stopped\\s+working|freezes?\\s+(?:every|all)|crashes?\\s+(?:every|all)|barely\\s+lasts?|lasts?\\s+only\\s+${NUM_WORD}|overheats?\\s+immediately|already\\s+broken)\\b`,
@@ -279,7 +282,9 @@ const PRICE_DISAPPOINT_RE = /\b(expected\s+better|not\s+worth|disappoint(?:ing|e
 const SOFTWARE_FRUSTRATION_RE = /\banother\s+(?:update|patch|version|release)\b.{0,30}\b(?:problem|bug|issue|crash|error|headache|glitch|mess)\b/i;
 
 function detectNuances(rawText: string, expandedText: string, hadContractionNegation: boolean): NlpNuanceFlags {
-  const sarcasm = SARCASM_PRAISE_RE.test(rawText) && SARCASM_FAILURE_RE.test(rawText);
+  const sarcasm =
+    (SARCASM_PRAISE_RE.test(rawText) && SARCASM_FAILURE_RE.test(rawText)) ||
+    (SARCASM_STRONG_RE.test(rawText) && (SARCASM_FAILURE_RE.test(rawText) || SARCASM_NEG_EVENT_RE.test(rawText)));
   const negation =
     hadContractionNegation ||
     /\b(not|never|hardly|barely|without|no\s+longer)\b/i.test(expandedText);
@@ -336,7 +341,7 @@ export class RuleBasedProvider implements NlpProvider {
 
     // 1. Sarcasm override (e.g., "Amazing battery! Dies in just two hours.")
     if (nuances.sarcasm) {
-      const hasBattery = /\bbattery|charge|backup\b/i.test(lower);
+      const hasBattery = /\b(?:battery|charge|charging|backup|dies|died|dead|lasts?|lasted)\b/i.test(lower);
       const targetAspect = hasBattery ? 'Battery' : aspects[0]?.aspect || 'Quality';
       const existing = aspects.find((a) => a.aspect === targetAspect);
       aspects = upsertAspect(aspects, {
@@ -601,6 +606,10 @@ export class RuleBasedProvider implements NlpProvider {
       if (posCount > 0 && negCount > 0) {
         overallSentiment = 'mixed';
         nuances.mixedSentiment = true;
+      } else if (negCount > 0 && posCount === 0) {
+        overallSentiment = 'negative';
+      } else if (posCount > 0 && negCount === 0) {
+        overallSentiment = 'positive';
       } else if (overallScore >= 0.18) {
         overallSentiment = 'positive';
       } else if (overallScore <= -0.18) {
@@ -667,6 +676,70 @@ export class RuleBasedProvider implements NlpProvider {
 // ---------------------------------------------------------------------------
 // Provider 2: TransformerProvider (external Python FastAPI multilingual XLM-R)
 // ---------------------------------------------------------------------------
+/** Skip probing a localhost FastAPI URL on Render (nothing runs there); probe any real remote URL. */
+export function shouldProbeFastApi(url?: string | null): boolean {
+  if (!url || !/^https?:\/\//i.test(url)) return false;
+  const isLocal = /\/\/(?:localhost|127\.0\.0\.1|0\.0\.0\.0)(?::|\/|$)/i.test(url);
+  return !(isLocal && process.env.RENDER === 'true');
+}
+
+/**
+ * Hybrid fusion: the rule engine finds aspects and clauses; the transformer scores each clause.
+ * - Rule found opinion words: final score = average of rule score and transformer score.
+ * - Rule found no opinion words: transformer decides if it is confident (>= minConf).
+ * - Sarcasm overrides from the rule engine are kept as they are.
+ */
+export function fuseRuleAndTransformer(
+  rule: TextAnalysisResult,
+  scored: Array<{ aspect: string; sentiment: AspectSentimentLabel; score: number; confidence: number }>,
+  opts?: { minConf?: number; ruleWeight?: number; modelName?: string | null }
+): TextAnalysisResult {
+  const minConf = opts?.minConf ?? 0.6;
+  const w = opts?.ruleWeight ?? 0.5;
+  const label = (x: number): AspectSentimentLabel => (x >= 0.18 ? 'positive' : x <= -0.18 ? 'negative' : 'neutral');
+  const aspects = rule.aspects.map((a, i) => {
+    const t = scored[i];
+    if (!t || a.method === 'rule_sarcasm_detector') return a;
+    const ruleHasOpinion = Array.isArray(a.opinions) && a.opinions.length > 0;
+    if (!ruleHasOpinion) {
+      if (t.confidence < minConf) return a;
+      return { ...a, sentiment: t.sentiment, score: Number(t.score.toFixed(3)), confidence: Number(t.confidence.toFixed(3)), method: 'transformer_clause' };
+    }
+    const fused = w * a.score + (1 - w) * t.score;
+    return {
+      ...a,
+      sentiment: label(fused),
+      score: Number(fused.toFixed(3)),
+      confidence: Number(Math.min(0.97, (a.confidence + t.confidence) / 2 + (label(a.score) === t.sentiment ? 0.05 : 0)).toFixed(3)),
+      method: 'hybrid_rule_transformer',
+    };
+  });
+  let overallSentiment = rule.overallSentiment;
+  let overallScore = rule.overallScore;
+  let overallConfidence = rule.overallConfidence;
+  if (aspects.length > 0) {
+    const pos = aspects.filter((a) => a.sentiment === 'positive').length;
+    const neg = aspects.filter((a) => a.sentiment === 'negative').length;
+    overallScore = Number(Math.max(-1, Math.min(1, aspects.reduce((s2, a) => s2 + a.score, 0) / aspects.length)).toFixed(3));
+    overallConfidence = Number(Math.min(0.95, aspects.reduce((s2, a) => s2 + a.confidence, 0) / aspects.length).toFixed(3));
+    overallSentiment = pos > 0 && neg > 0 ? 'mixed' : neg > 0 ? 'negative' : pos > 0 ? 'positive' : label(overallScore);
+  } else if (scored[0] && scored[0].confidence >= minConf) {
+    overallSentiment = scored[0].sentiment;
+    overallScore = Number(scored[0].score.toFixed(3));
+    overallConfidence = Number(scored[0].confidence.toFixed(3));
+  }
+  return {
+    ...rule,
+    aspects,
+    overallSentiment,
+    overallScore,
+    overallConfidence,
+    noOpinionFound: aspects.length > 0 ? aspects.every((a) => a.sentiment === 'neutral' && (!a.opinions || a.opinions.length === 0)) && rule.noOpinionFound : rule.noOpinionFound && !(scored[0] && scored[0].confidence >= minConf),
+    engine: 'fastapi_transformer',
+    modelVersion: `${rule.modelVersion}+${opts?.modelName || 'transformer'}`,
+  };
+}
+
 export class TransformerProvider implements NlpProvider {
   readonly name = 'TransformerProvider (FastAPI)';
   readonly engineId: AnalysisEngine = 'fastapi_transformer';
@@ -680,22 +753,55 @@ export class TransformerProvider implements NlpProvider {
     this.url = url.replace(/\/$/, '');
   }
 
+  // Health results are cached so a slow or sleeping remote service (e.g. a Hugging Face Space)
+  // does not add a network round-trip to every single analysis.
+  private healthCache: { url: string; ok: boolean; modelLoaded: boolean; checkedAt: number } | null = null;
+
   async isAvailable(): Promise<boolean> {
-    if (!this.url || !/^https?:\/\//i.test(this.url)) return false;
+    if (!shouldProbeFastApi(this.url)) return false;
+    const ttlMs = Number(process.env.NLP_HEALTH_CACHE_MS || 60_000);
+    if (this.healthCache && this.healthCache.url === this.url && Date.now() - this.healthCache.checkedAt < ttlMs) {
+      return this.healthCache.ok;
+    }
     const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), 900);
+    const timer = setTimeout(() => controller.abort(), Number(process.env.NLP_HEALTH_TIMEOUT_MS || 2500));
+    let ok = false;
+    let modelLoaded = false;
     try {
       const resp = await fetch(`${this.url}/health`, { signal: controller.signal });
-      if (!resp.ok) return false;
-      const text = await resp.text();
-      try {
-        const data = JSON.parse(text) as { service?: string; status?: string; model?: string; model_loaded?: boolean };
-        return data?.service === 'InsightLens FastAPI NLP' || (data?.status === 'ok' && Boolean(data?.model || data?.service));
-      } catch {
-        return false;
+      if (resp.ok) {
+        const data = (await resp.json()) as { service?: string; status?: string; model?: string; model_loaded?: boolean };
+        ok = data?.service === 'InsightLens FastAPI NLP' || (data?.status === 'ok' && Boolean(data?.model || data?.service));
+        modelLoaded = Boolean(data?.model_loaded);
       }
     } catch {
-      return false;
+      ok = false;
+    } finally {
+      clearTimeout(timer);
+    }
+    this.healthCache = { url: this.url, ok, modelLoaded, checkedAt: Date.now() };
+    return ok;
+  }
+
+  /** Transformer-only sentiment for each (aspect, clause) pair. Throws if the service or model is unavailable. */
+  async clauseSentiment(
+    items: Array<{ aspect: string; text: string }>
+  ): Promise<{ model: string | null; results: Array<{ aspect: string; sentiment: AspectSentimentLabel; score: number; confidence: number }> }> {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), Number(process.env.NLP_REQUEST_TIMEOUT_MS || 4000));
+    try {
+      const resp = await fetch(`${this.url}/api/nlp/clause-sentiment`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ items: items.slice(0, 40).map((i) => ({ aspect: i.aspect.slice(0, 80), text: i.text.slice(0, 2000) })) }),
+        signal: controller.signal,
+      });
+      if (!resp.ok) throw new Error(`Transformer clause scoring returned HTTP ${resp.status}`);
+      const data = (await resp.json()) as { model?: string; results?: Array<{ aspect: string; sentiment: AspectSentimentLabel; score: number; confidence: number }> };
+      if (!Array.isArray(data.results) || data.results.length !== Math.min(items.length, 40)) {
+        throw new Error('Invalid transformer clause scoring payload');
+      }
+      return { model: data.model ?? null, results: data.results };
     } finally {
       clearTimeout(timer);
     }
@@ -1143,25 +1249,33 @@ export class HybridNlpPipeline {
     }
 
     // AUTO (Hybrid Router):
-    // 1. Primary: TransformerProvider if reachable, else RuleBasedProvider
+    // 1. RuleBasedProvider always extracts aspects/clauses; if the transformer service is reachable,
+    //    it re-scores each clause and the two scores are fused (see fuseRuleAndTransformer).
     let primaryResult: TextAnalysisResult;
     let primaryProviderName: string;
 
     const transformerAvailable = await this.transformer.isAvailable();
     if (transformerAvailable) {
+      const ruleRes = await this.ruleBased.analyze(text, options);
       try {
-        primaryResult = await this.transformer.analyze(text, options);
-        primaryProviderName = this.transformer.name;
-      } catch {
+        const t0 = performance.now();
+        const items = ruleRes.aspects.length > 0
+          ? ruleRes.aspects.map((a) => ({ aspect: a.aspect, text: a.clauseText || text }))
+          : [{ aspect: 'Overall', text }];
+        const scored = await this.transformer.clauseSentiment(items);
+        primaryResult = fuseRuleAndTransformer(ruleRes, scored.results, { modelName: scored.model });
+        primaryResult = { ...primaryResult, processingMs: Number((ruleRes.processingMs + (performance.now() - t0)).toFixed(2)) };
+        primaryProviderName = `${this.ruleBased.name} + ${this.transformer.name}`;
+      } catch (err) {
         trace.push({
           provider: this.transformer.name,
           engine: 'fastapi_transformer',
           status: 'unavailable',
           confidence: null,
           latencyMs: 0,
-          reason: 'FastAPI call failed; using RuleBasedProvider.',
+          reason: `Transformer clause scoring failed (${err instanceof Error ? err.message : 'error'}); using RuleBasedProvider.`,
         });
-        primaryResult = await this.ruleBased.analyze(text, options);
+        primaryResult = ruleRes;
         primaryProviderName = this.ruleBased.name;
       }
     } else {

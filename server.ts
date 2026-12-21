@@ -44,7 +44,7 @@ import { hybridPipeline } from './server/nlpPipeline.ts';
 import { listSupportedLanguages } from './server/languageRegistry.ts';
 import { BUILD_INFO, GEMINI_MODEL, createRateLimiter } from './server/runtimeConfig.ts';
 import { buildSeedFromCsv, SEED_CSV_PATH } from './server/seedBuilder.ts';
-import { PIPELINE_VERSION } from './server/nlpPipeline.ts';
+import { PIPELINE_VERSION, shouldProbeFastApi } from './server/nlpPipeline.ts';
 import { autoDetectColumns, parseCsv, toCsvCell } from './server/store.ts';
 import type { ActionItem, AppSettings, FilterParams, NlpEngineMode, TaxonomyDomain } from './server/types.ts';
 
@@ -82,7 +82,7 @@ function parseFilters(req: Request): FilterParams {
 async function checkFastApiHealth(url: string): Promise<boolean> {
   if (!url || !/^https?:\/\//i.test(url)) return false;
   const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), 1200);
+  const timer = setTimeout(() => controller.abort(), Number(process.env.NLP_HEALTH_TIMEOUT_MS || 2500));
   try {
     const resp = await fetch(`${url.replace(/\/$/, '')}/health`, { signal: controller.signal });
     if (!resp.ok) return false;
@@ -374,7 +374,7 @@ async function startServer() {
   // -------------------------------------------------------------------------
   app.get('/api/health', async (_req: Request, res: Response) => {
     const settings = await db.getAppSettings();
-    const fastApiOk = process.env.RENDER === 'true' ? false : await checkFastApiHealth(settings.fastApiUrl);
+    const fastApiOk = shouldProbeFastApi(settings.fastApiUrl) ? await checkFastApiHealth(settings.fastApiUrl) : false;
     const hasGemini = Boolean(process.env.GEMINI_API_KEY);
     const activeEngine = fastApiOk
       ? 'fastapi_transformer'
@@ -1986,7 +1986,7 @@ async function startServer() {
   // -------------------------------------------------------------------------
   app.get('/api/settings', async (_req: Request, res: Response) => {
     const settings = await db.getAppSettings();
-    const fastApiOk = process.env.RENDER === 'true' ? false : await checkFastApiHealth(settings.fastApiUrl);
+    const fastApiOk = shouldProbeFastApi(settings.fastApiUrl) ? await checkFastApiHealth(settings.fastApiUrl) : false;
     const hasGemini = Boolean(process.env.GEMINI_API_KEY);
     settings.fastApiConnected = fastApiOk;
     settings.activeEngine = fastApiOk

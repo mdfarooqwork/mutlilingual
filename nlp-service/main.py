@@ -24,7 +24,9 @@ from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, Field
 
 MODEL_VERSION = "insightlens-fastapi-absa-3.0.0"
-DEFAULT_TRANSFORMER_MODEL = os.environ.get("TRANSFORMER_MODEL", "xlm-roberta-base")
+# Default: a multilingual model already fine-tuned for 3-class sentiment (negative/neutral/positive).
+# A bare backbone such as xlm-roberta-base has an untrained classification head and must be fine-tuned first.
+DEFAULT_TRANSFORMER_MODEL = os.environ.get("TRANSFORMER_MODEL", "cardiffnlp/twitter-xlm-roberta-base-sentiment")
 FINETUNED_MODEL_DIR = Path(
     os.environ.get("FINETUNED_MODEL_DIR", str(Path(__file__).resolve().parent / "models" / "finetuned_absa"))
 )
@@ -68,7 +70,7 @@ app = FastAPI(
 
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["http://localhost:3000", "http://localhost:5173"],
+    allow_origins=[o.strip() for o in os.environ.get("CORS_ORIGINS", "http://localhost:3000,http://localhost:5173").split(",") if o.strip()],
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
@@ -78,6 +80,27 @@ app.add_middleware(
 # ---------------------------------------------------------------------------
 # Lazy Transformer Engine Wrapper
 # ---------------------------------------------------------------------------
+def resolve_label_indices(id2label: Optional[Dict[Any, Any]]) -> Optional[Dict[str, int]]:
+    """Map a model's own id2label (e.g. {0: 'negative', 1: 'neutral', 2: 'positive'} or
+    {0: 'NEG', 1: 'NEU', 2: 'POS'}) to logit indices. Returns None for generic LABEL_0..2 heads."""
+    if not id2label or len(id2label) != 3:
+        return None
+    aliases = {
+        "negative": ("negative", "neg"),
+        "neutral": ("neutral", "neu"),
+        "positive": ("positive", "pos"),
+    }
+    mapping: Dict[str, int] = {}
+    for raw_idx, raw_name in id2label.items():
+        name = str(raw_name).strip().lower()
+        for label, names in aliases.items():
+            if name in names or name.startswith(names[0]):
+                mapping[label] = int(raw_idx)
+    if len(mapping) == 3 and len(set(mapping.values())) == 3:
+        return mapping
+    return None
+
+
 class TransformerEngine:
     """Lazy-loads a multilingual sequence classifier (e.g. XLM-RoBERTa / MuRIL)."""
 
@@ -90,6 +113,9 @@ class TransformerEngine:
         self.device: str = "cpu"
         self.load_error: Optional[str] = None
         self.is_finetuned: bool = False
+        # Index of each sentiment class in the model's output logits
+        self.label_index: Dict[str, int] = dict(LABEL2ID)
+        self.pretrained_sentiment_head: bool = False
 
     def _has_finetuned_checkpoint(self) -> bool:
         return (self.finetuned_dir / "config.json").exists()
@@ -106,6 +132,7 @@ class TransformerEngine:
             "finetuned_dir": str(self.finetuned_dir),
             "device": self.device,
             "load_error": self.load_error,
+            "pretrained_sentiment_head": self.pretrained_sentiment_head,
         }
 
     def load(self) -> bool:
@@ -123,13 +150,26 @@ class TransformerEngine:
         try:
             self.device = "cuda" if torch.cuda.is_available() else "cpu"
             self.tokenizer = AutoTokenizer.from_pretrained(target)
-            self.model = AutoModelForSequenceClassification.from_pretrained(
-                target,
-                num_labels=len(SENTIMENT_LABELS),
-                id2label=ID2LABEL,
-                label2id=LABEL2ID,
-                ignore_mismatched_sizes=True,
-            )
+            from transformers import AutoConfig  # type: ignore
+
+            config = AutoConfig.from_pretrained(target)
+            mapping = resolve_label_indices(getattr(config, "id2label", None))
+            if mapping is not None:
+                # Model already has a trained negative/neutral/positive head: keep its own label order
+                self.model = AutoModelForSequenceClassification.from_pretrained(target)
+                self.label_index = mapping
+                self.pretrained_sentiment_head = True
+            else:
+                # Bare backbone: attach a fresh 3-class head (only meaningful after /api/nlp/finetune)
+                self.model = AutoModelForSequenceClassification.from_pretrained(
+                    target,
+                    num_labels=len(SENTIMENT_LABELS),
+                    id2label=ID2LABEL,
+                    label2id=LABEL2ID,
+                    ignore_mismatched_sizes=True,
+                )
+                self.label_index = dict(LABEL2ID)
+                self.pretrained_sentiment_head = False
             self.model.to(self.device)
             self.model.eval()
             self.active_model_name = target
@@ -147,29 +187,31 @@ class TransformerEngine:
         if not self.load():
             return None
         try:
-            encoded = self.tokenizer(
-                aspect,
-                clause_text,
-                return_tensors="pt",
-                truncation=True,
-                max_length=256,
-                padding=True,
-            )
+            if self.is_finetuned:
+                # Fine-tuned ABSA checkpoints were trained on (aspect, clause) pairs
+                encoded = self.tokenizer(
+                    aspect, clause_text, return_tensors="pt", truncation=True, max_length=256, padding=True
+                )
+            else:
+                # Pretrained sentence-level sentiment models expect the clause alone
+                encoded = self.tokenizer(
+                    clause_text, return_tensors="pt", truncation=True, max_length=256, padding=True
+                )
             encoded = {k: v.to(self.device) for k, v in encoded.items()}
             with torch.no_grad():
                 logits = self.model(**encoded).logits
                 probs = torch.softmax(logits, dim=-1).squeeze(0).cpu().tolist()
 
-            best_idx = int(max(range(len(probs)), key=lambda i: probs[i]))
-            sentiment = ID2LABEL[best_idx]
-            confidence = round(float(probs[best_idx]), 4)
-            # Signed polarity score in [-1, 1] from expected class probabilities
-            signed_score = round(float(probs[2] - probs[0]), 4)
+            p = {label: float(probs[self.label_index[label]]) for label in SENTIMENT_LABELS}
+            sentiment = max(SENTIMENT_LABELS, key=lambda label: p[label])
+            confidence = round(p[sentiment], 4)
+            # Signed polarity score in [-1, 1] from class probabilities
+            signed_score = round(p["positive"] - p["negative"], 4)
             return {
                 "sentiment": sentiment,
                 "score": signed_score,
                 "confidence": confidence,
-                "probs": {SENTIMENT_LABELS[i]: round(float(probs[i]), 4) for i in range(3)},
+                "probs": {label: round(p[label], 4) for label in SENTIMENT_LABELS},
                 "model": self.active_model_name,
             }
         except Exception as exc:  # pragma: no cover
@@ -536,6 +578,46 @@ def health() -> Dict[str, Any]:
     }
 
 
+class ClauseItem(BaseModel):
+    aspect: str = Field("Overall", max_length=80)
+    text: str = Field(..., min_length=1, max_length=2000)
+
+
+class ClauseSentimentRequest(BaseModel):
+    items: List[ClauseItem] = Field(..., min_length=1, max_length=40)
+
+
+@app.post("/api/nlp/clause-sentiment")
+def api_clause_sentiment(req: ClauseSentimentRequest) -> Dict[str, Any]:
+    """Score the sentiment of each (aspect, clause) pair with the transformer only.
+    The Express gateway does aspect extraction itself and fuses these scores with its rule engine."""
+    if not transformer_engine.load():
+        raise HTTPException(status_code=503, detail=f"Transformer model not loaded: {transformer_engine.load_error}")
+    started = time.perf_counter()
+    results = []
+    for item in req.items:
+        pred = transformer_engine.predict_aspect_pair(item.aspect, item.text)
+        if pred is None:
+            raise HTTPException(status_code=503, detail=f"Transformer inference failed: {transformer_engine.load_error}")
+        results.append({"aspect": item.aspect, **pred})
+    return {
+        "model": transformer_engine.active_model_name,
+        "pretrainedSentimentHead": transformer_engine.pretrained_sentiment_head,
+        "latencyMs": round((time.perf_counter() - started) * 1000, 2),
+        "results": results,
+    }
+
+
+@app.on_event("startup")
+def warm_model() -> None:
+    """Load the model in the background at start-up so the first request is not slow."""
+    if os.environ.get("WARM_MODEL_ON_START", "true").lower() in ("0", "false", "no"):
+        return
+    import threading
+
+    threading.Thread(target=transformer_engine.load, daemon=True).start()
+
+
 @app.get("/api/nlp/info")
 def api_info() -> Dict[str, Any]:
     return {
@@ -543,6 +625,7 @@ def api_info() -> Dict[str, Any]:
         "version": MODEL_VERSION,
         "supported_languages": SUPPORTED_LANGUAGES,
         "supported_models": [
+            "cardiffnlp/twitter-xlm-roberta-base-sentiment",
             "xlm-roberta-base",
             "google/muril-base-cased",
             "microsoft/mdeberta-v3-base",

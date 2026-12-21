@@ -72,7 +72,7 @@ export const INTERNATIONAL_LANGUAGE_PACKS: LanguagePackConfig[] = [
     noSpaceSegmentation: false,
     group: 'international',
     clauseMarkers: ['pero', 'sin embargo', 'aunque', 'mientras que', 'excepto'],
-    langMarkers: ['el', 'la', 'los', 'las', 'un', 'una', 'muy', 'mucho', 'pero', 'está', 'esta', 'con', 'para', 'por', 'que', 'se', 'batería', 'cámara', 'pantalla', 'calidad', 'precio', 'teléfono', 'sonido', 'rendimiento', 'entrega', 'servicio', 'excelente', 'mala', 'malo', 'buena', 'bueno', 'rápido', 'lento', 'promedio', 'nada', 'especial', 'calienta', 'durante', 'dura', 'no', 'es', 'todo', 'y'],
+    langMarkers: ['el', 'la', 'los', 'las', 'un', 'una', 'muy', 'mucho', 'pero', 'está', 'esta', 'con', 'para', 'por', 'que', 'se', 'batería', 'cámara', 'pantalla', 'calidad', 'precio', 'teléfono', 'sonido', 'rendimiento', 'entrega', 'servicio', 'excelente', 'mala', 'malo', 'buena', 'bueno', 'rápido', 'lento', 'promedio', 'nada', 'especial', 'calienta', 'durante', 'dura', 'no', 'es', 'todo', 'y', 'del', 'mi', 'su', 'producto', 'perfecto', 'perfecta', 'recomiendo', 'fue', 'llegó', 'comida', 'habitación'],
     aspectKeywords: {
       Display: ['pantalla', 'brillo', 'resolución', 'amoled'],
       Battery: ['batería', 'bateria', 'autonomía', 'duración de batería', 'descarga'],
@@ -87,10 +87,11 @@ export const INTERNATIONAL_LANGUAGE_PACKS: LanguagePackConfig[] = [
       'Price & Value': ['precio', 'valor', 'costo', 'caro', 'barato', 'dinero'],
       'Delivery & Shipping': ['entrega', 'envío', 'envio', 'paquetería', 'llegó'],
       Packaging: ['empaque', 'embalaje', 'caja', 'paquete'],
-      'Customer Service': ['servicio al cliente', 'atención al cliente', 'soporte', 'garantía', 'servicio', 'atención'],
+      'Customer Service': ['servicio al cliente', 'atención al cliente', 'soporte', 'garantía', 'servicio', 'atención', 'el personal', 'camarero', 'mesero', 'recepción'],
       'Food & Taste': ['comida', 'sabor', 'porción', 'plato', 'restaurante'],
       Ambience: ['ambiente', 'atmósfera', 'música', 'decoración'],
       Cleanliness: ['limpieza', 'higiene', 'limpio', 'sucio'],
+      'Room & Amenities': ['habitación', 'cuarto', 'cama', 'baño', 'ducha', 'piscina', 'toallas'],
       Location: ['ubicación', 'estacionamiento', 'cerca'],
       'Doctor & Care': ['doctor', 'médico', 'consulta', 'enfermera'],
       'Mileage & Engine': ['motor', 'kilometraje', 'consumo', 'frenos'],
@@ -162,7 +163,7 @@ export const INTERNATIONAL_LANGUAGE_PACKS: LanguagePackConfig[] = [
     noSpaceSegmentation: false,
     group: 'international',
     clauseMarkers: ['mais', 'cependant', 'pourtant', 'toutefois', 'bien que'],
-    langMarkers: ['le', 'la', 'les', 'un', 'une', 'des', 'et', 'ce', 'très', 'vraiment', 'beaucoup', 'trop', 'vite', 'mais', 'est', 'pas', 'ne', 'avec', 'pour', 'par', 'batterie', 'décharge', 'caméra', 'écran', 'qualité', 'prix', 'téléphone', 'produit', 'son', 'performance', 'livraison', 'service', 'excellent', 'mauvais', 'mauvaise', 'bon', 'bonne', 'rapide', 'lent', 'moyen', 'surchauffe', 'fonctionne', 'retard'],
+    langMarkers: ['le', 'la', 'les', 'un', 'une', 'des', 'et', 'ce', 'très', 'vraiment', 'beaucoup', 'trop', 'vite', 'mais', 'est', 'pas', 'ne', 'avec', 'pour', 'par', 'batterie', 'décharge', 'caméra', 'écran', 'qualité', 'prix', 'téléphone', 'produit', 'son', 'performance', 'livraison', 'service', 'excellent', 'mauvais', 'mauvaise', 'bon', 'bonne', 'rapide', 'lent', 'moyen', 'surchauffe', 'fonctionne', 'retard', 'sont', 'je', 'il', 'elle', 'du', 'au', 'aux', 'sur', 'dans', 'mon', 'ma', 'mes', 'cette', 'bien', 'fluide', 'recommande', 'déçu', 'nul', 'parfait', 'génial', 'chambre', 'nourriture', 'été', 'était', 'ai', 'avons'],
     aspectKeywords: {
       Display: ['écran', 'ecran', 'affichage', 'luminosité', 'résolution', 'amoled'],
       Battery: ['batterie', 'autonomie', 'décharge'],
@@ -170,17 +171,18 @@ export const INTERNATIONAL_LANGUAGE_PACKS: LanguagePackConfig[] = [
       Charging: ['charge', 'chargeur', 'recharge', 'charge rapide'],
       Heating: ['chauffe', 'surchauffe', 'chaleur', 'température'],
       Performance: ['performance', 'performances', 'vitesse', 'rapidité', 'fluidité', 'jeux', 'lent'],
-      'Audio & Sound': ['son', 'audio', 'haut-parleur', 'enceinte', 'microphone'],
+      'Audio & Sound': ['le son', 'du son', 'son est', 'audio', 'haut-parleur', 'enceinte', 'microphone'],
       'Build & Design': ['design', 'finition', 'fabrication', 'matériaux', 'poids', 'léger'],
       'Software & UI': ['logiciel', 'interface', 'mise à jour', 'système', 'application', 'bug'],
       Connectivity: ['wifi', 'bluetooth', 'réseau', 'signal', '5g', 'connexion'],
       'Price & Value': ['prix', 'valeur', 'coût', 'rapport qualité', 'cher', 'argent'],
       'Delivery & Shipping': ['livraison', 'expédition', 'colis', 'délai'],
       Packaging: ['emballage', 'boîte', 'boite', 'paquet'],
-      'Customer Service': ['service client', 'support', 'assistance', 'garantie', 'service'],
+      'Customer Service': ['service client', 'support', 'assistance', 'garantie', 'service', 'personnel', 'serveur', 'réception'],
       'Food & Taste': ['nourriture', 'goût', 'repas', 'plat', 'restaurant'],
       Ambience: ['ambiance', 'atmosphère', 'musique', 'décor'],
-      Cleanliness: ['propreté', 'hygiène', 'propre', 'sale'],
+      Cleanliness: ['propreté', 'hygiène', 'propre', 'chambre sale', 'est sale', 'très sale', 'était sale'],
+      'Room & Amenities': ['chambre', 'le lit', 'salle de bain', 'douche', 'piscine', 'serviettes', 'climatisation'],
       Location: ['emplacement', 'localisation', 'parking'],
       'Doctor & Care': ['médecin', 'docteur', 'soin', 'consultation'],
       'Mileage & Engine': ['moteur', 'consommation', 'kilométrage', 'freins'],
@@ -246,13 +248,13 @@ export const INTERNATIONAL_LANGUAGE_PACKS: LanguagePackConfig[] = [
     noSpaceSegmentation: false,
     group: 'international',
     clauseMarkers: ['aber', 'jedoch', 'allerdings', 'obwohl', 'doch'],
-    langMarkers: ['der', 'die', 'das', 'ein', 'eine', 'sehr', 'aber', 'ist', 'war', 'nicht', 'und', 'mit', 'für', 'akku', 'kamera', 'bildschirm', 'display', 'qualität', 'preis', 'handy', 'ton', 'leistung', 'lieferung', 'service', 'gut', 'schlecht', 'schnell', 'langsam', 'durchschnittlich', 'überhitzt', 'entlädt', 'zu'],
+    langMarkers: ['der', 'die', 'das', 'ein', 'eine', 'sehr', 'aber', 'ist', 'war', 'nicht', 'und', 'mit', 'für', 'akku', 'kamera', 'bildschirm', 'display', 'qualität', 'preis', 'handy', 'ton', 'leistung', 'lieferung', 'service', 'gut', 'schlecht', 'schnell', 'langsam', 'durchschnittlich', 'überhitzt', 'entlädt', 'zu', 'produkt', 'empfehlen', 'empfehlenswert', 'toll', 'leider', 'hält', 'zimmer', 'essen', 'kam'],
     aspectKeywords: {
       Display: ['bildschirm', 'display', 'helligkeit', 'auflösung', 'amoled'],
       Battery: ['akku', 'batterie', 'akkulaufzeit', 'laufzeit'],
       Camera: ['kamera', 'foto', 'fotos', 'video', 'selfie'],
       Charging: ['laden', 'ladegerät', 'schnellladen', 'ladezeit'],
-      Heating: ['überhitzt', 'überhitzung', 'warm', 'heiß', 'temperatur', 'hitze'],
+      Heating: ['überhitzt', 'überhitzung', 'wird warm', 'zu warm', 'heiß', 'temperatur', 'hitze'],
       Performance: ['leistung', 'geschwindigkeit', 'performance', 'flüssig', 'gaming', 'ruckelt', 'langsam'],
       'Audio & Sound': ['ton', 'sound', 'audio', 'lautsprecher', 'klang', 'mikrofon'],
       'Build & Design': ['design', 'verarbeitung', 'qualität', 'material', 'gewicht', 'leicht'],
@@ -261,10 +263,11 @@ export const INTERNATIONAL_LANGUAGE_PACKS: LanguagePackConfig[] = [
       'Price & Value': ['preis', 'wert', 'preis-leistung', 'teuer', 'günstig', 'geld'],
       'Delivery & Shipping': ['lieferung', 'versand', 'paket', 'zustellung'],
       Packaging: ['verpackung', 'karton', 'schachtel'],
-      'Customer Service': ['kundenservice', 'service', 'support', 'garantie', 'hilfe'],
+      'Customer Service': ['kundenservice', 'service', 'support', 'garantie', 'hilfe', 'das personal', 'kellner', 'rezeption', 'mitarbeiter'],
       'Food & Taste': ['essen', 'geschmack', 'portion', 'gericht', 'restaurant'],
       Ambience: ['ambiente', 'atmosphäre', 'musik', 'einrichtung'],
       Cleanliness: ['sauberkeit', 'hygiene', 'sauber', 'schmutzig'],
+      'Room & Amenities': ['zimmer', 'bett', 'badezimmer', 'dusche', 'pool', 'klimaanlage', 'handtücher'],
       Location: ['lage', 'standort', 'parkplatz'],
       'Doctor & Care': ['arzt', 'behandlung', 'praxis', 'pflege'],
       'Mileage & Engine': ['motor', 'verbrauch', 'kilometer', 'bremsen'],
@@ -275,6 +278,7 @@ export const INTERNATIONAL_LANGUAGE_PACKS: LanguagePackConfig[] = [
       Reliability: ['zuverlässigkeit', 'stabilität'],
     },
     positiveWords: {
+      freundlich: 0.75, hilfsbereit: 0.75, bequem: 0.7, ruhig: 0.55,
       ausgezeichnet: 0.9, fantastisch: 0.88, großartig: 0.88, hervorragend: 0.9,
       gut: 0.72, super: 0.82, toll: 0.8, perfekt: 0.9, schnell: 0.75, flüssig: 0.75,
       scharf: 0.74, hell: 0.72, klar: 0.72, empfehle: 0.78, zufrieden: 0.8,
@@ -330,7 +334,7 @@ export const INTERNATIONAL_LANGUAGE_PACKS: LanguagePackConfig[] = [
     noSpaceSegmentation: false,
     group: 'international',
     clauseMarkers: ['mas', 'porém', 'porem', 'contudo', 'embora', 'entretanto'],
-    langMarkers: ['o', 'a', 'os', 'as', 'um', 'uma', 'e', 'é', 'em', 'muito', 'demais', 'mas', 'porém', 'está', 'não', 'nao', 'com', 'para', 'bateria', 'câmera', 'camera', 'tela', 'qualidade', 'preço', 'celular', 'som', 'desempenho', 'entrega', 'atendimento', 'frete', 'excelente', 'ruim', 'bom', 'boa', 'rápido', 'lento', 'regular', 'normal', 'esquenta', 'trava', 'descarrega'],
+    langMarkers: ['o', 'a', 'os', 'as', 'um', 'uma', 'e', 'é', 'em', 'muito', 'demais', 'mas', 'porém', 'está', 'não', 'nao', 'com', 'para', 'bateria', 'câmera', 'camera', 'tela', 'qualidade', 'preço', 'celular', 'som', 'desempenho', 'entrega', 'atendimento', 'frete', 'excelente', 'ruim', 'bom', 'boa', 'rápido', 'lento', 'regular', 'normal', 'esquenta', 'trava', 'descarrega', 'ótimo', 'ótima', 'péssimo', 'produto', 'recomendo', 'custo', 'benefício', 'chegou', 'veio', 'gostei', 'adorei', 'meu', 'minha', 'quarto', 'comida', 'foi', 'são'],
     aspectKeywords: {
       Display: ['tela', 'display', 'brilho', 'resolução', 'amoled'],
       Battery: ['bateria', 'autonomia', 'descarga', 'descarrega'],
@@ -345,10 +349,11 @@ export const INTERNATIONAL_LANGUAGE_PACKS: LanguagePackConfig[] = [
       'Price & Value': ['preço', 'valor', 'custo-benefício', 'caro', 'barato', 'dinheiro'],
       'Delivery & Shipping': ['entrega', 'frete', 'envio', 'chegou'],
       Packaging: ['embalagem', 'caixa', 'pacote'],
-      'Customer Service': ['atendimento', 'suporte', 'serviço', 'garantia'],
+      'Customer Service': ['atendimento', 'suporte', 'serviço', 'garantia', 'funcionários', 'garçom', 'recepção'],
       'Food & Taste': ['comida', 'sabor', 'porção', 'prato', 'restaurante'],
       Ambience: ['ambiente', 'atmosfera', 'música'],
       Cleanliness: ['limpeza', 'higiene', 'limpo', 'sujo'],
+      'Room & Amenities': ['quarto', 'cama', 'banheiro', 'chuveiro', 'piscina', 'toalhas', 'ar condicionado'],
       Location: ['localização', 'estacionamento'],
       'Doctor & Care': ['médico', 'doutor', 'consulta', 'enfermeira'],
       'Mileage & Engine': ['motor', 'consumo', 'quilometragem', 'freios'],
@@ -430,10 +435,11 @@ export const INTERNATIONAL_LANGUAGE_PACKS: LanguagePackConfig[] = [
       'Price & Value': ['السعر', 'سعر', 'القيمة', 'غالي', 'رخيص', 'المال'],
       'Delivery & Shipping': ['التوصيل', 'توصيل', 'الشحن', 'الطلب'],
       Packaging: ['التغليف', 'العلبة', 'الصندوق'],
-      'Customer Service': ['خدمة العملاء', 'الخدمة', 'الدعم', 'الضمان'],
+      'Customer Service': ['خدمة العملاء', 'الخدمة', 'الدعم', 'الضمان', 'الموظفون', 'الموظفين', 'النادل', 'الاستقبال'],
       'Food & Taste': ['الطعام', 'الأكل', 'الطعم', 'الوجبة', 'المطعم'],
       Ambience: ['الأجواء', 'المكان', 'الموسيقى'],
       Cleanliness: ['النظافة', 'نظيف', 'متسخ'],
+      'Room & Amenities': ['الغرفة', 'غرفة', 'السرير', 'الحمام', 'المسبح', 'التكييف'],
       Location: ['الموقع', 'المواقف'],
       'Doctor & Care': ['الطبيب', 'الدكتور', 'العلاج', 'الموعد'],
       'Mileage & Engine': ['المحرك', 'الوقود', 'الفرامل'],
@@ -514,10 +520,11 @@ export const INTERNATIONAL_LANGUAGE_PACKS: LanguagePackConfig[] = [
       'Price & Value': ['价格', '性价比', '价钱', '贵', '便宜', '值'],
       'Delivery & Shipping': ['物流', '发货', '配送', '快递', '送货'],
       Packaging: ['包装', '盒子', '外箱'],
-      'Customer Service': ['客服', '售后', '服务', '保修'],
+      'Customer Service': ['客服', '售后', '服务', '保修', '服务员', '员工', '前台'],
       'Food & Taste': ['味道', '食物', '口感', '分量', '餐厅'],
       Ambience: ['环境', '氛围', '装修'],
       Cleanliness: ['卫生', '干净', '清洁', '脏'],
+      'Room & Amenities': ['房间', '床', '浴室', '卫生间', '空调', '泳池'],
       Location: ['位置', '交通', '停车'],
       'Doctor & Care': ['医生', '态度', '护士', '看诊'],
       'Mileage & Engine': ['发动机', '油耗', '刹车', '动力'],
@@ -600,10 +607,11 @@ export const INTERNATIONAL_LANGUAGE_PACKS: LanguagePackConfig[] = [
       'Price & Value': ['価格', '値段', 'コスパ', '高い', '安い'],
       'Delivery & Shipping': ['配送', '発送', '到着', '梱包'],
       Packaging: ['梱包', '箱', 'パッケージ'],
-      'Customer Service': ['カスタマー', 'サポート', '対応', '保証', 'サービス'],
+      'Customer Service': ['カスタマー', 'サポート', '対応', '保証', 'サービス', 'スタッフ', '店員', 'フロント'],
       'Food & Taste': ['味', '料理', '量', '食事', '店'],
       Ambience: ['雰囲気', '内装', '音楽'],
       Cleanliness: ['清潔', 'きれい', '汚れ', '汚い'],
+      'Room & Amenities': ['部屋', 'ベッド', '浴室', 'バスルーム', 'エアコン', 'プール'],
       Location: ['立地', '場所', 'アクセス', '駐車場'],
       'Doctor & Care': ['先生', '医師', '診察', '看護師'],
       'Mileage & Engine': ['エンジン', '燃費', 'ブレーキ'],
@@ -760,15 +768,23 @@ export function detectInternationalLanguage(text: string): {
   if (tokens.length === 0) return null;
 
   const latinPacks = INTERNATIONAL_LANGUAGE_PACKS.filter((p) => p.script === 'Latin');
-  const enStop = new Set(['the', 'is', 'are', 'was', 'were', 'and', 'but', 'with', 'for', 'this', 'that', 'not', 'very', 'good', 'bad', 'great', 'phone', 'battery', 'camera', 'display', 'screen', 'price']);
+  const enStop = new Set(['the', 'is', 'are', 'was', 'were', 'and', 'but', 'with', 'for', 'this', 'that', 'not', 'very', 'good', 'bad', 'great', 'phone', 'battery', 'camera', 'display', 'screen', 'price',
+    'it', 'its', "it's", 'i', 'my', 'of', 'to', 'in', 'on', 'nice', 'awesome', 'worst', 'best', 'product', 'quality', 'delivery', 'fast', 'slow', 'love', 'poor', 'waste', 'value', 'money', 'too', 'so', 'really', 'works', 'working']);
   const enHits = tokens.filter((t) => enStop.has(t)).length;
+  // Words spelled the same in English and these languages count only a little, so short English
+  // reviews such as "Excellent service." are not mistaken for French/Spanish.
+  const sharedLatinWords = new Set(['a', 'o', 'e', 'as', 'son', 'excellent', 'service', 'performance', 'camera', 'super', 'normal', 'regular', 'total', 'final', 'original', 'design', 'display', 'app', 'update', 'gaming', 'video', 'sound', 'top', 'ok']);
 
   let best: { pack: LanguagePackConfig; score: number } | null = null;
   for (const pack of latinPacks) {
     const markerSet = new Set(pack.langMarkers);
     let score = 0;
     for (const tok of tokens) {
-      if (markerSet.has(tok)) score += 1;
+      // Also accept simple plurals (rapides -> rapide, buenos -> bueno)
+      const singular = tok.length > 4 && tok.endsWith('s') ? tok.slice(0, -1) : tok;
+      if (markerSet.has(tok) || (pack.code !== 'de' && markerSet.has(singular))) {
+        score += sharedLatinWords.has(tok) ? 0.3 : 1;
+      }
       // Distinct diacritic bonuses (language-unique chars weighted higher than shared accents)
       if (pack.code === 'es') {
         if (/[ñ¿¡]/.test(tok)) score += 1.2;
@@ -787,8 +803,10 @@ export function detectInternationalLanguage(text: string): {
     if (!best || score > best.score) best = { pack, score };
   }
 
-  // Require clear signal over English stopwords
-  if (best && best.score >= 2.2 && best.score >= enHits + 0.5) {
+  // Require clear signal over English stopwords. Short reviews (2-8 words) cannot reach the
+  // long-text threshold, so the bar scales with length but English words must be absent or outweighed.
+  const minScore = tokens.length <= 4 ? 1.0 : tokens.length <= 8 ? 1.8 : 2.2;
+  if (best && best.score >= minScore && best.score >= enHits + 0.5 && (tokens.length > 8 || enHits === 0 || best.score >= enHits * 2)) {
     const isCodeMixed = enHits >= 2 && best.score >= 2.5;
     return {
       code: isCodeMixed ? `${best.pack.code}-en` : best.pack.code,

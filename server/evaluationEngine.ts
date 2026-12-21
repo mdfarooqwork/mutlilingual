@@ -1171,7 +1171,7 @@ export async function runFullAspectEvaluation(params: {
 
   // 4th model: FastAPI Transformer (honestly check availability)
   const transformerProvider = new TransformerProvider(params.fastApiUrl);
-  const transformerAvailable = process.env.RENDER === 'true' ? false : await transformerProvider.isAvailable();
+  const transformerAvailable = await transformerProvider.isAvailable();
   let transformerRow: ModelComparisonRow = {
     modelKey: 'transformer_xlmr',
     modelName: 'Transformer (XLM-R / MuRIL / mDeBERTa)',

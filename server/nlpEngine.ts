@@ -27,7 +27,7 @@ import {
   segmentNoSpaceText,
 } from './languageRegistry.ts';
 
-export const MODEL_VERSION = 'insightlens-clause-absa-2.3.0';
+export const MODEL_VERSION = 'insightlens-clause-absa-2.4.0';
 
 // Mapping from 12-class emotion taxonomy to 7-class Ekman + Neutral
 export const EMOTION_12_TO_7_MAP: Record<EmotionLabel, EkmanEmotionLabel> = {
@@ -354,7 +354,7 @@ const ASPECT_TAXONOMY: AspectDef[] = [
     aspect: 'Heating',
     domain: 'electronics',
     keywords: [
-      'heating', 'overheating', 'overheat', 'gets hot', 'heats up', 'heats', 'thermal', 'warm', 'heat',
+      'heating', 'overheating', 'overheat', 'gets hot', 'heats up', 'heats', 'thermal', 'gets warm', 'runs warm', 'feels warm', 'heat',
       'हीटिंग', 'गर्म', 'వేడి', 'వేడెక్కుతోంది', 'వేడెక్కు', 'சூடு', 'சூடாகுது', 'சூடாகிறது',
       'ಬಿಸಿ', 'ಬಿಸಿಯಾಗುತ್ತದೆ', 'ചൂട്', 'ചൂടാകുന്നു', 'ചൂടാവുന്നു',
     ],
@@ -426,7 +426,7 @@ const ASPECT_TAXONOMY: AspectDef[] = [
     domain: 'ecommerce',
     keywords: [
       'delivery', 'shipping', 'delivered', 'dispatch', 'courier', 'late delivery',
-      'fast delivery', 'on time', 'tracking', 'shipment',
+      'fast delivery', 'on time', 'order tracking', 'tracking number', 'tracking id', 'shipment',
       'डिलीवरी', 'शिपिंग', 'డెలివరీ', 'டெலிவரி', 'ಡೆಲಿವರಿ', 'ഡെലിവറി', 'ডেলিভারি', 'ڈیلیوری',
     ],
   },
@@ -444,6 +444,8 @@ const ASPECT_TAXONOMY: AspectDef[] = [
     keywords: [
       'service', 'customer service', 'support', 'customer support', 'warranty', 'replacement',
       'return', 'returns', 'staff', 'response', 'seller', 'representative', 'helpdesk',
+      'waiter', 'waitress', 'manager', 'concierge', 'front desk', 'receptionist', 'valet', 'host',
+      'कर्मचारी', 'कर्मचारियों', 'వెయిటర్', 'సిబ్బంది', 'ஊழியர்கள்', 'பணியாளர்', 'ಸಿಬ್ಬಂದಿ', 'ജീവനക്കാർ',
       'सर्विस', 'सपोर्ट', 'कस्टमर सपोर्ट', 'कस्टमर सर्विस', 'सेवा', 'ग्राहक सेवा',
       'సేవ', 'సపోర్ట్', 'సర్వీస్', 'కస్టమర్ సర్వీస్', 'కస్టమర్ సపోర్ట్', 'వారంటీ',
       'சேவை', 'கஸ்டமர் சர்வீஸ்', 'வாடிக்கையாளர் சேவை', 'சப்போர்ட்', 'உத்தரவாதம்',
@@ -459,6 +461,9 @@ const ASPECT_TAXONOMY: AspectDef[] = [
     keywords: [
       'food', 'taste', 'tasty', 'flavor', 'flavour', 'dish', 'meal', 'biryani', 'menu',
       'fresh', 'spicy', 'delicious', 'portion', 'serving', 'breakfast', 'dinner', 'lunch',
+      'soup', 'salad', 'dessert', 'buffet', 'starter', 'starters', 'curry', 'pizza', 'pasta', 'coffee', 'tea', 'drinks',
+      'platter', 'souffle', 'dosa', 'idli', 'thali', 'cuisine', 'chef',
+      'भोजन', 'சாப்பாடு', 'ಊಟ', 'ತಿಂಡಿ', 'ഊണ്',
       'खाना', 'स्वाद', 'భోజనం', 'ఆహారం', 'రుచి', 'உணவு', 'சுவை', 'ಆಹಾರ', 'ರುಚಿ', 'ഭക്ഷണം', 'രുചി',
     ],
   },
@@ -466,7 +471,7 @@ const ASPECT_TAXONOMY: AspectDef[] = [
     aspect: 'Ambience',
     domain: 'restaurants',
     keywords: [
-      'ambience', 'ambiance', 'atmosphere', 'decor', 'music', 'seating', 'interior', 'crowded',
+      'ambience', 'ambiance', 'atmosphere', 'decor', 'music', 'seating', 'interior', 'crowded', 'vibe',
       'వాతావరణం', 'माहौल', 'சூழல்', 'ವಾತಾವರಣ', 'അന്തരീക്ഷം',
     ],
   },
@@ -475,9 +480,18 @@ const ASPECT_TAXONOMY: AspectDef[] = [
     aspect: 'Cleanliness',
     domain: 'hotels',
     keywords: [
-      'clean', 'cleanliness', 'hygiene', 'dirty', 'hygienic', 'bathroom', 'room', 'rooms',
-      'bed', 'linen', 'housekeeping', 'smell', 'dust', 'saaf', 'ganda',
-      'सफाई', 'साफ', 'गंदा', 'శుభ్రత', 'గది', 'சுத்தம்', 'ಅಚ್ಚುಕಟ್ಟು', 'ಸ್ವಚ್ಛತೆ', 'വൃത്തി',
+      'clean', 'cleanliness', 'hygiene', 'dirty', 'hygienic', 'spotless', 'filthy',
+      'linen', 'housekeeping', 'smell', 'dust', 'saaf', 'ganda',
+      'सफाई', 'साफ', 'गंदा', 'साफ-सुथरे', 'శుభ్రత', 'శుభ్రంగా', 'சுத்தம்', 'சுத்தமாக', 'ಅಚ್ಚುಕಟ್ಟು', 'ಸ್ವಚ್ಛತೆ', 'ಸ್ವಚ್ಛವಾಗಿತ್ತು', 'വൃത്തി', 'വൃത്തിയുള്ളതായിരുന്നു',
+    ],
+  },
+  {
+    aspect: 'Room & Amenities',
+    domain: 'hotels',
+    keywords: [
+      'room', 'rooms', 'bathroom', 'bed', 'beds', 'mattress', 'pillow', 'towel', 'towels', 'shower', 'balcony',
+      'amenities', 'air conditioning', 'air conditioner', 'pool', 'suite', 'minibar', 'room service',
+      'कमरा', 'कमरे', 'గది', 'రూమ్', 'அறை', 'ರೂಮ್', 'ಕೊಠಡಿ', 'മുറി',
     ],
   },
   {
@@ -571,6 +585,19 @@ const POSITIVE_WORDS: Record<string, number> = {
   اچھا: 0.72, بہترین: 0.9, شاندار: 0.9,
   // General transliterated
   super: 0.82, top: 0.62, fabulous: 0.88, phenomenal: 0.92,
+  // v2.4.0: common product/hospitality review opinion words (VADER-informed valences)
+  loves: 0.82, adore: 0.85,
+  accurate: 0.7, precise: 0.72, magical: 0.85, punchy: 0.7, impeccable: 0.92, breathtaking: 0.92,
+  rapid: 0.65, heavenly: 0.9, courteous: 0.8, exceptional: 0.92, delightful: 0.88, joy: 0.85,
+  comfortably: 0.7, dependable: 0.78, prompt: 0.7, rich: 0.65, immersive: 0.8, pristine: 0.85,
+  spectacular: 0.9, effortless: 0.78, tactile: 0.55, crystal: 0.6, elegant: 0.75, attentive: 0.75,
+  cozy: 0.72, spacious: 0.72, scenic: 0.72, flavorful: 0.8, flavourful: 0.8, yummy: 0.82, spotless: 0.88,
+  hygienic: 0.72, quiet: 0.55, peaceful: 0.72, secure: 0.55, smoothly: 0.68, quickly: 0.3, early: 0.45,
+  enjoyable: 0.8, incredible: 0.88, remarkable: 0.82, remarkably: 0.6, pleased: 0.75, impressed: 0.8,
+  'स्वादिष्ट': 0.85, 'विनम्र': 0.78, 'सुथरे': 0.7, 'साफ़': 0.62, 'జీవంత': 0.6, 'శుభ్రంగా': 0.75,
+  'రుచికరమైన': 0.85, 'சுத்தமாக': 0.75, 'சுவையான': 0.85, 'ಸ್ವಚ್ಛವಾಗಿತ್ತು': 0.78, 'ಸ್ವಚ್ಛವಾಗಿದೆ': 0.78,
+  'ರುಚಿಕರ': 0.85, 'ರುಚಿಯಾಗಿತ್ತು': 0.85, 'വൃത്തിയുള്ളതായിരുന്നു': 0.78, 'വൃത്തിയുള്ള': 0.75, 'രുചികരം': 0.85,
+  'രുചികരമായ': 0.85,
 };
 
 const NEGATIVE_WORDS: Record<string, number> = {
@@ -620,6 +647,16 @@ const NEGATIVE_WORDS: Record<string, number> = {
   খারাপ: -0.82, বাজে: -0.85, হতাশ: -0.8,
   // Urdu
   خراب: -0.82, بیکار: -0.88, مایوس: -0.82,
+  // v2.4.0: common product/hospitality review opinion words (VADER-informed valences)
+  inaccurate: -0.75, leaking: -0.78, leaks: -0.75, ignored: -0.7, broke: -0.8, disgusting: -0.92,
+  wrong: -0.7, sticky: -0.65, crushed: -0.8, shattered: -0.85, degrade: -0.65, degrades: -0.65, loose: -0.55,
+  died: -0.82, refused: -0.7, inattentive: -0.72, unsatisfactory: -0.78, torn: -0.72, missing: -0.65,
+  rash: -0.6, cramped: -0.6, lack: -0.5, lacks: -0.55, lacking: -0.55, buzzing: -0.6, crackling: -0.62,
+  restarting: -0.7, restarts: -0.7, unresponsive: -0.78, glitchy: -0.75, scratched: -0.7, dented: -0.7,
+  unprofessional: -0.8, filthy: -0.9, smelly: -0.78, stinks: -0.8, soggy: -0.7, overcooked: -0.7,
+  undercooked: -0.75, burnt: -0.7, salty: -0.45, greasy: -0.6, pricey: -0.45, lost: -0.65, mediocre: -0.45,
+  meh: -0.3, washed: -0.3, 'असभ्य': -0.82, 'बदतमीज': -0.85, 'गंदे': -0.8, 'ठंडा': -0.4, 'మురికి': -0.8,
+  'அழுக்கு': -0.8, 'ಕೊಳಕು': -0.8, 'വൃത്തികെട്ട': -0.82,
 };
 
 const NEUTRAL_WORDS = new Set([
@@ -695,6 +732,19 @@ const PHRASE_SENTIMENTS: Array<{ phrase: string; score: number; polarity: Aspect
   { phrase: 'not fast', score: -0.62, polarity: 'negative' },
   { phrase: 'no solution', score: -0.78, polarity: 'negative' },
   { phrase: 'battery life is short', score: -0.8, polarity: 'negative' },
+  { phrase: 'connection drops', score: -0.75, polarity: 'negative' },
+  { phrase: 'keeps dropping', score: -0.78, polarity: 'negative' },
+  { phrase: 'keeps restarting', score: -0.82, polarity: 'negative' },
+  { phrase: 'could be improved', score: -0.35, polarity: 'negative' },
+  { phrase: 'needs improvement', score: -0.45, polarity: 'negative' },
+  { phrase: 'never showed up', score: -0.8, polarity: 'negative' },
+  { phrase: 'did not respond', score: -0.72, polarity: 'negative' },
+  { phrase: 'no response', score: -0.72, polarity: 'negative' },
+  { phrase: 'took forever', score: -0.75, polarity: 'negative' },
+  { phrase: 'ahead of schedule', score: 0.72, polarity: 'positive' },
+  { phrase: 'before schedule', score: 0.7, polarity: 'positive' },
+  { phrase: 'top notch', score: 0.9, polarity: 'positive' },
+  { phrase: 'melted in', score: 0.6, polarity: 'positive' },
   { phrase: 'battery life is too short', score: -0.84, polarity: 'negative' },
   { phrase: 'short battery life', score: -0.8, polarity: 'negative' },
   { phrase: 'battery is short', score: -0.75, polarity: 'negative' },
@@ -976,6 +1026,12 @@ const SORTED_PHRASE_SENTIMENTS = [...PHRASE_SENTIMENTS].sort(
 
 function lookupLexiconToken(tok: string): { score: number | null; isNeutral: boolean } {
   const candidates = [tok, stripIndicSuffix(tok)];
+  // Spanish/Portuguese gender & plural variants (sucia -> sucio, buenas -> bueno) for Latin-script tokens
+  if (tok.length > 3 && /^[a-záéíóúñãõâêôç]+$/.test(tok)) {
+    if (tok.endsWith('as')) candidates.push(tok.slice(0, -2) + 'o', tok.slice(0, -1));
+    else if (tok.endsWith('os')) candidates.push(tok.slice(0, -1));
+    else if (tok.endsWith('a')) candidates.push(tok.slice(0, -1) + 'o');
+  }
   for (const cand of candidates) {
     if (Object.prototype.hasOwnProperty.call(POSITIVE_WORDS, cand)) {
       return { score: POSITIVE_WORDS[cand], isNeutral: false };
@@ -1284,6 +1340,29 @@ function extractAspectsFromText(
 // ---------------------------------------------------------------------------
 // 10. Emotion Inference (Text-derived, NO rating fallback)
 // ---------------------------------------------------------------------------
+export function applySentimentPriorEmotion(
+  base: EmotionPrediction,
+  sentiment: 'positive' | 'negative',
+  emotionLabelSet: EmotionTaxonomyMode = '12-class'
+): EmotionPrediction {
+  const primary: EmotionLabel = sentiment === 'positive' ? 'Satisfaction' : 'Disappointment';
+  const scores = { ...base.scores, Unknown: 0, [primary]: 1 } as Record<EmotionLabel, number>;
+  const ekman = mapEmotionToEkman(primary, scores, '');
+  return {
+    ...base,
+    primaryEmotion: primary,
+    secondaryEmotions: [],
+    scores,
+    confidence: 0.4,
+    uncertain: true,
+    evidenceTerms: [],
+    method: 'sentiment_prior',
+    emotionLabelSet,
+    ekmanEmotion: ekman.ekmanEmotion,
+    ekmanScores: ekman.ekmanScores,
+  };
+}
+
 export function inferEmotion(
   text: string,
   emotionLabelSet: EmotionTaxonomyMode = '12-class'
@@ -1447,7 +1526,13 @@ export function analyzeReviewText(
     overallSentiment = 'neutral';
   }
 
-  const emotion = inferEmotion(cleaned, options?.emotionLabelSet ?? '12-class');
+  let emotion = inferEmotion(cleaned, options?.emotionLabelSet ?? '12-class');
+  // v2.4.0: when no emotion cue word is present but text sentiment is clearly one-sided, fall back to
+  // the typical review emotion (positive -> Satisfaction, negative -> Disappointment). Marked as a
+  // low-confidence, uncertain "sentiment_prior" so analytics can separate it from cue-based emotions.
+  if (emotion.primaryEmotion === 'Unknown' && (overallSentiment === 'positive' || overallSentiment === 'negative') && overallConfidence >= 0.5) {
+    emotion = applySentimentPriorEmotion(emotion, overallSentiment, options?.emotionLabelSet ?? '12-class');
+  }
   const totalOpinions = aspects.reduce((s, a) => s + a.opinions.length, 0);
   const clauseScored = clauses.map((c) => scoreClause(c));
   const noOpinionFound =

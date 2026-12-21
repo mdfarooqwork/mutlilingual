@@ -142,7 +142,7 @@ export function SettingsPage({
 
             <label className="space-y-1 sm:col-span-2">
               <span className="font-medium text-slate-700 dark:text-slate-300">
-                Optional Local Python FastAPI NLP URL
+                Transformer NLP Service URL (FastAPI or Hugging Face Space)
               </span>
               <input
                 value={settings.fastApiUrl}
@@ -163,7 +163,7 @@ export function SettingsPage({
             <div>
               <div className="text-slate-500">FastAPI Service</div>
               <div className={`font-semibold mt-0.5 ${settings.fastApiConnected ? 'text-emerald-500' : 'text-slate-500'}`}>
-                {settings.fastApiConnected ? 'Connected' : 'Fallback Active (Built-in ABSA)'}
+                {settings.fastApiConnected ? 'Connected' : 'Not connected (rule engine only)'}
               </div>
             </div>
           </div>

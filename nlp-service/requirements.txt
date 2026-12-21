@@ -11,6 +11,7 @@ httpx>=0.27.0
 # Multilingual Transformer inference & optional fine-tuning
 # Install on GPU/high-RAM hosts (e.g. >=4 GB RAM) to enable XLM-RoBERTa / MuRIL / mDeBERTa:
 transformers>=4.45.0
+# torch is installed separately in the Dockerfile (CPU build); locally: pip install torch
 torch>=2.3.0
 sentencepiece>=0.2.0
 accelerate>=0.34.0
