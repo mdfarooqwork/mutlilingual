@@ -1031,6 +1031,7 @@ function lookupLexiconToken(tok: string): { score: number | null; isNeutral: boo
     if (tok.endsWith('as')) candidates.push(tok.slice(0, -2) + 'o', tok.slice(0, -1));
     else if (tok.endsWith('os')) candidates.push(tok.slice(0, -1));
     else if (tok.endsWith('a')) candidates.push(tok.slice(0, -1) + 'o');
+    else if (tok.endsWith('s')) candidates.push(tok.slice(0, -1)); // French/English plurals: rapides -> rapide
   }
   for (const cand of candidates) {
     if (Object.prototype.hasOwnProperty.call(POSITIVE_WORDS, cand)) {
