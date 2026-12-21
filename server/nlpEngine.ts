@@ -27,7 +27,7 @@ import {
   segmentNoSpaceText,
 } from './languageRegistry.ts';
 
-export const MODEL_VERSION = 'insightlens-clause-absa-2.4.0';
+export const MODEL_VERSION = 'insightlens-clause-absa-2.5.0';
 
 // Mapping from 12-class emotion taxonomy to 7-class Ekman + Neutral
 export const EMOTION_12_TO_7_MAP: Record<EmotionLabel, EkmanEmotionLabel> = {
@@ -128,6 +128,80 @@ const SCRIPT_RANGES: Array<{ code: string; name: string; re: RegExp }> = [
   { code: 'ur', name: 'Urdu', re: /[\u0600-\u06FF]/g },
   { code: 'hi', name: 'Hindi', re: /[\u0900-\u097F]/g },
 ];
+
+// Scripts without a native lexicon: detected so the review can be routed to LLM-assisted analysis
+const OTHER_SCRIPT_RANGES: Array<{ code: string; name: string; re: RegExp }> = [
+  { code: 'ru', name: 'Russian (Cyrillic)', re: /[\u0400-\u04FF]/g },
+  { code: 'el', name: 'Greek', re: /[\u0370-\u03FF]/g },
+  { code: 'he', name: 'Hebrew', re: /[\u0590-\u05FF]/g },
+  { code: 'th', name: 'Thai', re: /[\u0E00-\u0E7F]/g },
+  { code: 'ko', name: 'Korean', re: /[\uAC00-\uD7AF\u1100-\u11FF]/g },
+  { code: 'gu', name: 'Gujarati', re: /[\u0A80-\u0AFF]/g },
+  { code: 'pa', name: 'Punjabi (Gurmukhi)', re: /[\u0A00-\u0A7F]/g },
+  { code: 'or', name: 'Odia', re: /[\u0B00-\u0B7F]/g },
+  { code: 'si', name: 'Sinhala', re: /[\u0D80-\u0DFF]/g },
+  { code: 'ka', name: 'Georgian', re: /[\u10A0-\u10FF]/g },
+  { code: 'hy', name: 'Armenian', re: /[\u0530-\u058F]/g },
+  { code: 'am', name: 'Amharic (Ethiopic)', re: /[\u1200-\u137F]/g },
+  { code: 'km', name: 'Khmer', re: /[\u1780-\u17FF]/g },
+  { code: 'lo', name: 'Lao', re: /[\u0E80-\u0EFF]/g },
+  { code: 'my', name: 'Burmese', re: /[\u1000-\u109F]/g },
+  { code: 'bo', name: 'Tibetan', re: /[\u0F00-\u0FFF]/g },
+];
+
+// Latin-script languages without a native lexicon (named so dashboards can group them)
+const OTHER_LATIN_MARKERS: Array<{ code: string; name: string; words: string[]; chars?: RegExp }> = [
+  { code: 'it', name: 'Italian', words: ['della', 'molto', 'è', 'che', 'per', 'ma', 'buono', 'buona', 'ottimo', 'ottima', 'pessimo', 'pessima', 'batteria', 'fotocamera', 'prezzo', 'consegna', 'spedizione', 'prodotto', 'qualità', 'perfetto', 'funziona', 'anche', 'questo', 'sono'] },
+  { code: 'nl', name: 'Dutch', words: ['het', 'een', 'niet', 'zeer', 'goed', 'slecht', 'maar', 'levering', 'batterij', 'prijs', 'kwaliteit', 'erg', 'heel', 'snel', 'mooi', 'werkt', 'deze', 'traag'] },
+  { code: 'id', name: 'Indonesian/Malay', words: ['dan', 'yang', 'tidak', 'sangat', 'bagus', 'jelek', 'tapi', 'barang', 'pengiriman', 'baterai', 'harga', 'kualitas', 'cepat', 'lambat', 'produk', 'sekali', 'banget', 'ini'] },
+  { code: 'tr', name: 'Turkish', words: ['ve', 'bir', 'çok', 'değil', 'güzel', 'kötü', 'ama', 'ürün', 'kargo', 'batarya', 'fiyat', 'kalite', 'hızlı', 'yavaş', 'harika', 'berbat', 'bu'], chars: /[ğışİ]/ },
+  { code: 'pl', name: 'Polish', words: ['nie', 'bardzo', 'dobry', 'dobra', 'zły', 'ale', 'dostawa', 'bateria', 'cena', 'jakość', 'szybko', 'świetny', 'słaby', 'jest', 'to'], chars: /[ąęłńśźż]/ },
+  { code: 'vi', name: 'Vietnamese', words: ['rất', 'không', 'tốt', 'sản', 'phẩm', 'giao', 'hàng', 'giá', 'nhưng', 'pin', 'đẹp', 'tệ'], chars: /[ăđơưạảấầẩẫậắằẳẵặẹẻẽếềểễệỉịọỏốồổỗộớờởỡợụủứừửữựỳỵỷỹ]/ },
+  { code: 'sw', name: 'Swahili', words: ['na', 'ni', 'sana', 'nzuri', 'mbaya', 'lakini', 'bidhaa', 'bei', 'haraka', 'kwa'] },
+  { code: 'tl', name: 'Filipino', words: ['ang', 'ng', 'mga', 'maganda', 'pangit', 'pero', 'napaka', 'hindi', 'sobrang', 'yung'] },
+];
+
+// Common English words used to decide whether Latin-script text is English at all
+const ENGLISH_COMMON = new Set(('the a an and or but if so to of in on at for with from by as is are was were be been being it its this that these those ' +
+  'i me my we our you your he she they them their his her not no very too really just also only all any some more most much many ' +
+  'good bad great nice poor best worst love like hate product phone item quality price delivery battery camera screen service staff ' +
+  'food room hotel order buy bought use used using works work working fast slow late after before when than then there here have has had ' +
+  'do does did will would can could should get got one two day days time well even still again').split(' '));
+
+const NATIVE_LANGUAGE_BASES = new Set(['en', 'hi', 'te', 'ta', 'kn', 'ml', 'mr', 'bn', 'ur', 'es', 'fr', 'de', 'pt', 'ar', 'zh', 'ja']);
+
+/** True when the language has native lexicons and rules (other languages use LLM-assisted analysis). */
+export function isNativelySupportedLanguage(code: string | null | undefined): boolean {
+  if (!code) return false;
+  return NATIVE_LANGUAGE_BASES.has(code.toLowerCase().split('-')[0]);
+}
+
+function detectOtherLatinLanguage(text: string): LanguageResult | null {
+  const tokens = text.toLowerCase().match(/[\p{L}\p{M}']+/gu) ?? [];
+  if (tokens.length < 3) return null; // too short to judge
+  const enKnown = tokens.filter(
+    (t) => ENGLISH_COMMON.has(t) || Object.prototype.hasOwnProperty.call(POSITIVE_WORDS, t) || Object.prototype.hasOwnProperty.call(NEGATIVE_WORDS, t)
+  ).length;
+  let best: { code: string; name: string; score: number } | null = null;
+  for (const lang of OTHER_LATIN_MARKERS) {
+    const set = new Set(lang.words);
+    let score = tokens.filter((t) => set.has(t)).length;
+    if (lang.chars && lang.chars.test(text.toLowerCase())) score += 1.5;
+    if (!best || score > best.score) best = { code: lang.code, name: lang.name, score };
+  }
+  // Positive evidence is required: several typical words of that language, outweighing English words
+  const strong = best && best.score >= 3 && best.score > enKnown;
+  const weakButClear = best && best.score >= 2 && enKnown / tokens.length < 0.2;
+  if (!best || !(strong || weakButClear)) return null;
+  return {
+    code: best.code,
+    name: best.name,
+    confidence: Number(Math.min(0.9, 0.55 + best.score * 0.08).toFixed(3)),
+    isCodeMixed: false,
+    scriptDetected: 'Latin',
+    nativeSupport: false,
+  };
+}
 
 const MARATHI_MARKERS = [
   'आहे',
@@ -253,6 +327,23 @@ export function detectLanguage(text: string): LanguageResult {
     };
   }
 
+  // Scripts without native support (Cyrillic, Korean, Thai, Gujarati, ...) -> LLM-assisted analysis
+  let otherScript: { code: string; name: string; count: number } | null = null;
+  for (const s of OTHER_SCRIPT_RANGES) {
+    const count = (text.match(s.re) ?? []).length;
+    if (count > 0 && (!otherScript || count > otherScript.count)) otherScript = { code: s.code, name: s.name, count };
+  }
+  if (otherScript && otherScript.count >= 2 && otherScript.count >= latinCount) {
+    return {
+      code: otherScript.code,
+      name: otherScript.name,
+      confidence: Number(Math.min(0.95, 0.6 + (otherScript.count / totalLetters) * 0.35).toFixed(3)),
+      isCodeMixed: false,
+      scriptDetected: otherScript.name,
+      nativeSupport: false,
+    };
+  }
+
   // Romanized code-mixed checks
   const tokens = text.toLowerCase().match(/[a-z']+/g) ?? [];
   const hinglishHits = tokens.filter((t) => HINGLISH_MARKERS.has(t)).length;
@@ -275,6 +366,13 @@ export function detectLanguage(text: string): LanguageResult {
       isCodeMixed: true,
       scriptDetected: 'Latin',
     };
+  }
+
+  // Latin text with clear evidence of a language without native lexicons (Italian, Turkish, Dutch, ...)
+  // takes precedence over the es/fr/de/pt match, which can be triggered by shared accents
+  if (latinCount > 0) {
+    const otherLatin = detectOtherLatinLanguage(text);
+    if (otherLatin) return otherLatin;
   }
 
   if (intlMatch) {
@@ -1481,6 +1579,7 @@ export function analyzeReviewText(
   const started = performance.now();
   const { normalized, cleaned } = normalizeText(rawText);
   const language = detectLanguage(normalized);
+  language.nativeSupport = isNativelySupportedLanguage(language.code);
   const clauses = segmentClauses(cleaned);
   const domain = options?.domain ?? 'auto';
 

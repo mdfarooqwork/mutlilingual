@@ -212,7 +212,8 @@ export function preprocessReviewText(raw: string): {
 
 export function detectLanguageEnhanced(text: string): LanguageResult {
   const base = baseDetectLanguage(text);
-  if (base.isCodeMixed || (base.code !== 'en' && base.code !== 'unknown')) {
+  const latinOther = base.nativeSupport === false && base.scriptDetected === 'Latin';
+  if (base.isCodeMixed || (base.code !== 'en' && base.code !== 'unknown' && !latinOther)) {
     return base;
   }
   const tokens = text.toLowerCase().match(/[a-z']+/g) ?? [];
@@ -1295,7 +1296,8 @@ export class HybridNlpPipeline {
     const lowConfidence = primaryResult.overallConfidence < threshold;
     const noOpinionFound = Boolean(primaryResult.noOpinionFound);
     const isCodeMixed = Boolean(primaryResult.language.isCodeMixed);
-    const shouldEscalate = lowConfidence || noOpinionFound || isCodeMixed;
+    const unsupportedLanguage = primaryResult.language.nativeSupport === false;
+    const shouldEscalate = unsupportedLanguage || lowConfidence || noOpinionFound || isCodeMixed;
 
     if (!shouldEscalate) {
       trace.push({
@@ -1314,7 +1316,9 @@ export class HybridNlpPipeline {
       };
     }
 
-    const escalationReason = noOpinionFound
+    const escalationReason = unsupportedLanguage
+      ? `Language ${primaryResult.language.name} has no native lexicon (LLM-assisted analysis)`
+      : noOpinionFound
       ? `No opinion cue found (low confidence ${primaryResult.overallConfidence})`
       : lowConfidence
       ? `Confidence ${primaryResult.overallConfidence} < threshold ${threshold}`
@@ -1337,7 +1341,9 @@ export class HybridNlpPipeline {
           primaryResult.language.code !== 'en' &&
           primaryResult.language.code !== 'unknown' &&
           (noOpinionFound || (primaryResult.lexiconCoverage ?? 1) < 0.15);
-        const finalAspects = isWeakIntl
+        const finalAspects = unsupportedLanguage
+          ? gemRes.aspects.map((a) => ({ ...a, method: 'llm_assisted_language' }))
+          : isWeakIntl
           ? gemRes.aspects.map((a) => ({
               ...a,
               method: 'translated_fallback',
@@ -1359,11 +1365,19 @@ export class HybridNlpPipeline {
         });
         return {
           ...gemRes,
+          language: unsupportedLanguage
+            ? {
+                ...gemRes.language,
+                code: gemRes.language?.code && gemRes.language.code !== 'en' ? gemRes.language.code : primaryResult.language.code,
+                name: gemRes.language?.name && gemRes.language.code !== 'en' ? gemRes.language.name : primaryResult.language.name,
+                nativeSupport: false,
+              }
+            : gemRes.language,
           aspects: finalAspects,
           overallConfidence: finalConfidence,
           engineTrace: trace,
           routedFrom: primaryProviderName,
-          routingReason: isWeakIntl ? 'translated_fallback' : escalationReason,
+          routingReason: unsupportedLanguage ? 'llm_assisted_language' : isWeakIntl ? 'translated_fallback' : escalationReason,
         };
       } catch (err) {
         trace.push({

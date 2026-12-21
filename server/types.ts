@@ -60,6 +60,8 @@ export interface LanguageResult {
   confidence: number;
   isCodeMixed: boolean;
   scriptDetected: string;
+  /** false when the language has no native lexicon; such reviews are analysed with LLM assistance */
+  nativeSupport?: boolean;
 }
 
 export interface OpinionMention {

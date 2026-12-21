@@ -401,6 +401,8 @@ async function startServer() {
       supportedLanguages: listSupportedLanguages().map((l: { code: string }) => l.code),
       geminiModel: hasGemini ? GEMINI_MODEL : null,
       transformerStatus: fastApiOk ? 'connected' : 'not deployed',
+      // Languages without native lexicons are analysed by the LLM when it is configured
+      llmAssistedLanguages: hasGemini ? 'enabled' : 'disabled (GEMINI_API_KEY not set)',
       activeEngine,
       activeEngineLabel,
       fastApiConnected: fastApiOk,

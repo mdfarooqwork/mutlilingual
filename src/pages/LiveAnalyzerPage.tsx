@@ -222,6 +222,11 @@ export function LiveAnalyzerPage() {
               <div className="text-xs font-mono text-slate-500 mt-0.5 tabular-nums">
                 {result.language.code} · conf {result.language.confidence}
               </div>
+              {result.language.nativeSupport === false && (
+                <div className="mt-1 inline-block text-[10px] px-1.5 py-0.5 rounded bg-violet-50 text-violet-700 dark:bg-violet-950/40 dark:text-violet-300">
+                  LLM-assisted language
+                </div>
+              )}
             </div>
             <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-4">
               <div className="text-xs text-slate-500 dark:text-slate-400">Overall Text Sentiment</div>

@@ -3,6 +3,10 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { performance } from 'node:perf_hooks';
 import { analyzeReviewText, MODEL_VERSION } from './nlpEngine.ts';
+import { hybridPipeline } from './nlpPipeline.ts';
+
+// Max reviews per upload job sent to the LLM because their language has no native lexicon
+const LLM_ASSISTED_MAX_PER_JOB = Number(process.env.LLM_ASSISTED_MAX_PER_JOB || 100);
 import { db, DEFAULT_WORKSPACE_ID, hashReviewText, STAGING_DIR } from './db.ts';
 import type { AspectMention, DatasetRecord, EmotionLabel, ProcessingJob, TaxonomyDomain } from './types.ts';
 
@@ -204,6 +208,7 @@ class JobWorkerManager {
   private async runJob(jobId: string): Promise<void> {
     const raw = await db.getJobRaw(jobId);
     if (!raw) return;
+    let llmAssistedUsed = 0;
 
     const stagingFilePath = raw.staging_file_path ? String(raw.staging_file_path) : null;
     if (!stagingFilePath || !fs.existsSync(stagingFilePath)) {
@@ -374,7 +379,19 @@ class JobWorkerManager {
           }
 
           // New or changed review: run clause-level ABSA strictly on text (zero rating leakage)
-          const analysis = analyzeReviewText(trimmed, { rating, domain });
+          let analysis = analyzeReviewText(trimmed, { rating, domain });
+          // Languages without a native lexicon: LLM-assisted analysis, capped per job to protect the API quota
+          if (analysis.language.nativeSupport === false && llmAssistedUsed < LLM_ASSISTED_MAX_PER_JOB) {
+            try {
+              const assisted = await hybridPipeline.analyze(trimmed, { rating, domain });
+              if (assisted.engine === 'gemini_hybrid') {
+                analysis = assisted;
+                llmAssistedUsed += 1;
+              }
+            } catch {
+              // keep the rule-engine result; the language stays flagged as not natively supported
+            }
+          }
           await db.insertReviewWithAnalysis({
             id: reviewId,
             datasetId,
